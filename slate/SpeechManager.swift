@@ -85,8 +85,15 @@ public final class SpeechManager: NSObject, ObservableObject, AVSpeechSynthesize
     private var audioPlayer: AVAudioPlayer?
     private var speechTask: Task<Void, Never>?
     
+    public enum SpeechSourceRole: String, Equatable {
+        case input
+        case translation
+        case preview
+    }
+    
     @Published public var isSpeaking: Bool = false
     @Published public var speakingText: String? = nil
+    @Published public var speakingSource: SpeechSourceRole? = nil
     @Published public var currentProvider: SpeechProvider {
         didSet {
             UserDefaults.standard.set(currentProvider.rawValue, forKey: "app_speech_provider")
@@ -326,27 +333,28 @@ public final class SpeechManager: NSObject, ObservableObject, AVSpeechSynthesize
         currentProvider = provider
     }
     
-    /// Toggles speech playback: stops if currently reading the same text, or starts reading
-    public func toggleSpeak(text: String, languageCode: String? = nil) {
+    /// Toggles speech playback: stops if currently reading the same text and source, or starts reading
+    public func toggleSpeak(text: String, languageCode: String? = nil, source: SpeechSourceRole = .input) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         
-        if isSpeaking && speakingText == trimmed {
+        if isSpeaking && speakingSource == source && speakingText == trimmed {
             stop()
             return
         }
         
-        speak(text: trimmed, languageCode: languageCode)
+        speak(text: trimmed, languageCode: languageCode, source: source)
     }
     
     /// Speaks text using the current speech provider (macOS native, Google Speech, or Microsoft Azure)
-    public func speak(text: String, languageCode: String? = nil) {
+    public func speak(text: String, languageCode: String? = nil, source: SpeechSourceRole = .input) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         
         // Stop any current playback
         stop()
         
+        self.speakingSource = source
         if currentProvider == .microsoft && MicrosoftSpeechConfig.shared.isConfigured {
             speakWithMicrosoft(text: trimmed, languageCode: languageCode)
         } else if currentProvider == .google {
@@ -363,6 +371,7 @@ public final class SpeechManager: NSObject, ObservableObject, AVSpeechSynthesize
         guard !trimmed.isEmpty else { return }
         
         stop()
+        self.speakingSource = .preview
         
         switch provider {
         case .microsoft:
@@ -560,6 +569,7 @@ public final class SpeechManager: NSObject, ObservableObject, AVSpeechSynthesize
         
         self.isSpeaking = false
         self.speakingText = nil
+        self.speakingSource = nil
     }
     
     private func findVoice(for languageCode: String?) -> AVSpeechSynthesisVoice? {
@@ -697,6 +707,7 @@ public final class SpeechManager: NSObject, ObservableObject, AVSpeechSynthesize
         Task { @MainActor in
             self.isSpeaking = false
             self.speakingText = nil
+            self.speakingSource = nil
         }
     }
     
@@ -704,6 +715,7 @@ public final class SpeechManager: NSObject, ObservableObject, AVSpeechSynthesize
         Task { @MainActor in
             self.isSpeaking = false
             self.speakingText = nil
+            self.speakingSource = nil
         }
     }
     
@@ -712,6 +724,7 @@ public final class SpeechManager: NSObject, ObservableObject, AVSpeechSynthesize
         Task { @MainActor in
             self.isSpeaking = false
             self.speakingText = nil
+            self.speakingSource = nil
             self.audioPlayer = nil
         }
     }
@@ -720,6 +733,7 @@ public final class SpeechManager: NSObject, ObservableObject, AVSpeechSynthesize
         Task { @MainActor in
             self.isSpeaking = false
             self.speakingText = nil
+            self.speakingSource = nil
             self.audioPlayer = nil
         }
     }

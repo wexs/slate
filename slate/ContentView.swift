@@ -19,12 +19,16 @@ struct ContentView: View {
     @State private var isSourceLangHovered: Bool = false
     @State private var isTargetLangHovered: Bool = false
     @State private var scrollContentHeight: CGFloat = 0
+    @State private var collapsedProviders: Set<TranslationProvider> = []
+    @State private var hoveredCollapseProvider: TranslationProvider? = nil
     
     private var maxContentHeight: CGFloat {
         if let screen = NSScreen.main {
             let availableHeight = screen.visibleFrame.height
-            // 确保窗口能最大化延展展示文本，同时在屏幕上下方保留舒适安全间距
-            return min(560, max(380, availableHeight - WindowLayout.totalVerticalPadding - 160))
+            // 与 WindowManager 的顶部锚点保持一致，并按屏幕剩余空间限制卡片高度。
+            let heightBelowTopAnchor = availableHeight * (1 - WindowLayout.topAnchorFraction) - 20
+            let availableCardHeight = heightBelowTopAnchor - WindowLayout.totalVerticalPadding
+            return min(640, max(WindowLayout.initialCardHeight, availableCardHeight))
         }
         return 520
     }
@@ -177,6 +181,7 @@ struct ContentView: View {
                     if keyPress.modifiers.contains(.shift) {
                         return .ignored
                     } else {
+                        windowManager.updateWidthForInput(text: service.inputText, fontSize: fontSizeManager.currentSize)
                         service.submitTranslation(onAlreadyTranslatedCopy: {
                             copyTranslation()
                         })
@@ -186,19 +191,16 @@ struct ContentView: View {
                 return .ignored
             }
             .onSubmit {
+                windowManager.updateWidthForInput(text: service.inputText, fontSize: fontSizeManager.currentSize)
                 service.submitTranslation(onAlreadyTranslatedCopy: {
                     copyTranslation()
                 })
             }
             
-            // Action Bar below input: Source Language & Speaker & Copy (shown when expanded)
+            // Action Bar below input: Speaker & Copy & Source Language (shown when expanded)
             if isExpanded && !service.inputText.isEmpty {
                 HStack(alignment: .center, spacing: 8) {
-                    sourceLanguageSelector
-                    
-                    Spacer()
-                    
-                    let isInputSpeaking = speechManager.isSpeaking && speechManager.speakingText == service.inputText
+                    let isInputSpeaking = speechManager.isSpeaking && speechManager.speakingSource == .input && speechManager.speakingText == service.inputText
                     HoverCircleIconButton(
                         symbolName: isInputSpeaking ? "speaker.wave.3.fill" : "speaker.wave.2",
                         fontSize: 13,
@@ -208,8 +210,8 @@ struct ContentView: View {
                         isDark: isDark,
                         helpText: isInputSpeaking ? loc("stop_speech") : loc("read_aloud")
                     ) {
-                        let langCode = AppLanguage.detectLanguage(for: service.inputText).bcp47Code ?? service.effectiveSourceLanguage.bcp47Code
-                        speechManager.toggleSpeak(text: service.inputText, languageCode: langCode)
+                        let langCode = service.effectiveSourceLanguage.bcp47Code ?? AppLanguage.detectLanguage(for: service.inputText).bcp47Code
+                        speechManager.toggleSpeak(text: service.inputText, languageCode: langCode, source: .input)
                     }
                     .contextMenu {
                         Text(loc("speech_provider"))
@@ -260,6 +262,10 @@ struct ContentView: View {
                     ) {
                         copyInputText()
                     }
+                    
+                    Spacer()
+                    
+                    sourceLanguageSelector
                 }
             }
         }
@@ -291,7 +297,23 @@ struct ContentView: View {
     
     @ViewBuilder
     private var resultSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        if !service.enabledProviders.isEmpty {
+            batchResultSection
+        } else {
+        VStack(alignment: .leading, spacing: 0) {
+            let provider = service.currentProvider
+            HStack(spacing: 10) {
+                ProviderIconView(provider: provider, size: 22)
+                Text(provider.title)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundColor(secondaryTextColor)
+                Spacer()
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 12)
+            .padding(.bottom, 8)
+
+            VStack(alignment: .leading, spacing: 6) {
             if service.isTranslating && service.translatedText.isEmpty {
                 HStack(alignment: .center, spacing: 12) {
                     ProgressView()
@@ -303,13 +325,73 @@ struct ContentView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 8)
-            } else if let error = service.errorMessage {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(error)
-                        .font(.system(size: 14))
-                        .foregroundColor(isDark ? Color(red: 1.0, green: 0.6, blue: 0.6) : Color(red: 0.85, green: 0.25, blue: 0.25))
-                        .lineLimit(nil)
-                        .fixedSize(horizontal: false, vertical: true)
+            } else if service.hasSourceLanguageMismatch && service.translatedText.isEmpty {
+                // MARK: - 语言不匹配友好反馈提示
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.system(size: 13))
+                            .foregroundColor(.orange)
+                            .padding(.top, 2)
+                        
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(loc("lang_mismatch_title"))
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundColor(primaryTextColor)
+                            
+                            Text(loc("lang_mismatch_desc", service.detectedLanguageForInput.name, service.sourceLanguage.name))
+                                .font(.system(size: 12))
+                                .foregroundColor(secondaryTextColor)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                    
+                    HStack(alignment: .center, spacing: 8) {
+                        Button {
+                            withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
+                                service.resetLanguagesToAuto()
+                                service.submitTranslation()
+                            }
+                        } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: "arrow.triangle.2.circlepath")
+                                    .font(.system(size: 11, weight: .semibold))
+                                Text(loc("restore_auto_detect"))
+                                    .font(.system(size: 12, weight: .medium))
+                            }
+                            .foregroundColor(primaryTextColor)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(
+                                Capsule()
+                                    .fill(isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.08))
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        
+                        Spacer()
+                        
+                        targetLanguageSelector
+                    }
+                    .padding(.top, 2)
+                }
+                .padding(.vertical, 4)
+            } else if let error = service.errorMessage, service.translatedText.isEmpty {
+                // MARK: - 异常与错误反馈
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: "info.circle.fill")
+                            .font(.system(size: 13))
+                            .foregroundColor(isDark ? Color(red: 1.0, green: 0.6, blue: 0.6) : Color(red: 0.85, green: 0.25, blue: 0.25))
+                            .padding(.top, 2)
+                        
+                        Text(error)
+                            .font(.system(size: 13))
+                            .foregroundColor(isDark ? Color(red: 1.0, green: 0.7, blue: 0.7) : Color(red: 0.85, green: 0.25, blue: 0.25))
+                            .lineLimit(nil)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     
                     if service.currentProvider == .volcengine && !VolcengineConfig.shared.isConfigured {
                         Button {
@@ -328,14 +410,106 @@ struct ContentView: View {
                         .buttonStyle(.plain)
                         .padding(.top, 2)
                     }
+                    
+                    HStack(alignment: .center, spacing: 8) {
+                        Button {
+                            service.submitTranslation()
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "arrow.clockwise")
+                                    .font(.system(size: 11, weight: .semibold))
+                                Text(loc("retry_translation"))
+                                    .font(.system(size: 12, weight: .medium))
+                            }
+                            .foregroundColor(primaryTextColor)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(
+                                Capsule()
+                                    .fill(isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.08))
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        
+                        if service.sourceLanguage.id != "auto" {
+                            Button {
+                                withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
+                                    service.resetLanguagesToAuto()
+                                    service.submitTranslation()
+                                }
+                            } label: {
+                                HStack(spacing: 5) {
+                                    Image(systemName: "arrow.triangle.2.circlepath")
+                                        .font(.system(size: 11, weight: .semibold))
+                                    Text(loc("restore_auto_detect"))
+                                        .font(.system(size: 12, weight: .medium))
+                                }
+                                .foregroundColor(primaryTextColor)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(
+                                    Capsule()
+                                        .fill(isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.08))
+                                )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        
+                        Spacer()
+                        
+                        targetLanguageSelector
+                    }
+                    .padding(.top, 2)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, 8)
+                .padding(.vertical, 4)
+            } else if service.translatedText.isEmpty {
+                // MARK: - 空结果占位与恢复按钮
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .center, spacing: 8) {
+                        Image(systemName: "questionmark.circle")
+                            .font(.system(size: 13))
+                            .foregroundColor(secondaryTextColor)
+                        Text(loc("no_translation_result"))
+                            .font(.system(size: 13))
+                            .foregroundColor(secondaryTextColor)
+                    }
+                    .padding(.vertical, 2)
+                    
+                    HStack(alignment: .center, spacing: 8) {
+                        Button {
+                            withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
+                                service.resetLanguagesToAuto()
+                                service.submitTranslation()
+                            }
+                        } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: "arrow.triangle.2.circlepath")
+                                    .font(.system(size: 11, weight: .semibold))
+                                Text(loc("restore_auto_detect"))
+                                    .font(.system(size: 12, weight: .medium))
+                            }
+                            .foregroundColor(primaryTextColor)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(
+                                Capsule()
+                                    .fill(isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.08))
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        
+                        Spacer()
+                        
+                        targetLanguageSelector
+                    }
+                    .padding(.top, 2)
+                }
+                .padding(.vertical, 4)
             } else {
                 VStack(alignment: .leading, spacing: 10) {
                     // Full-width Translated Text
                     ZStack(alignment: .topTrailing) {
-                        Text(service.translatedText.isEmpty ? "" : service.translatedText)
+                        Text(service.translatedText)
                             .font(.system(size: fontSizeManager.currentSize, weight: .regular))
                             .foregroundColor(primaryTextColor)
                             .opacity(service.isTranslating ? 0.45 : 1.0)
@@ -349,92 +523,188 @@ struct ContentView: View {
                                 copyTranslation()
                             }
                         
-                        if service.isTranslating && !service.translatedText.isEmpty {
+                        if service.isTranslating {
                             ProgressView()
                                 .scaleEffect(0.6)
                                 .frame(width: 18, height: 18)
                         }
                     }
                     
-                    // Action Bar below translated text: Target Language & Speaker & Copy
-                    if !service.translatedText.isEmpty {
-                        HStack(alignment: .center, spacing: 8) {
-                            targetLanguageSelector
-                            
-                            Spacer()
-                            
-                            let isTranslationSpeaking = speechManager.isSpeaking && speechManager.speakingText == service.translatedText
-                            HoverCircleIconButton(
-                                symbolName: isTranslationSpeaking ? "speaker.wave.3.fill" : "speaker.wave.2",
-                                fontSize: 13,
-                                size: 28,
-                                isActive: isTranslationSpeaking,
-                                activeColor: Color.accentColor,
-                                isDark: isDark,
-                                helpText: isTranslationSpeaking ? loc("stop_speech") : loc("read_aloud")
-                            ) {
-                                let langCode = AppLanguage.detectLanguage(for: service.translatedText).bcp47Code ?? service.effectiveTargetLanguage.bcp47Code
-                                speechManager.toggleSpeak(text: service.translatedText, languageCode: langCode)
+                    // Action Bar below translated text: Speaker & Copy & Target Language
+                    HStack(alignment: .center, spacing: 8) {
+                        let isTranslationSpeaking = speechManager.isSpeaking && speechManager.speakingSource == .translation && speechManager.speakingText == service.translatedText
+                        HoverCircleIconButton(
+                            symbolName: isTranslationSpeaking ? "speaker.wave.3.fill" : "speaker.wave.2",
+                            fontSize: 13,
+                            size: 28,
+                            isActive: isTranslationSpeaking,
+                            activeColor: Color.accentColor,
+                            isDark: isDark,
+                            helpText: isTranslationSpeaking ? loc("stop_speech") : loc("read_aloud")
+                        ) {
+                            let langCode = service.effectiveTargetLanguage.bcp47Code ?? AppLanguage.detectLanguage(for: service.translatedText).bcp47Code
+                            speechManager.toggleSpeak(text: service.translatedText, languageCode: langCode, source: .translation)
+                        }
+                        .contextMenu {
+                            Text(loc("speech_provider"))
+                            Divider()
+                            ForEach(SpeechProvider.allCases.filter { $0.isConfigured }) { provider in
+                                Button {
+                                    speechManager.setProvider(provider)
+                                } label: {
+                                    HStack {
+                                        Text(provider.title)
+                                        if speechManager.currentProvider == provider {
+                                            Image(systemName: "checkmark")
+                                        }
+                                    }
+                                }
                             }
-                            .contextMenu {
-                                Text(loc("speech_provider"))
-                                Divider()
-                                ForEach(SpeechProvider.allCases.filter { $0.isConfigured }) { provider in
+                            Divider()
+                            Menu("\(loc("speed_rate")) (\(speechManager.currentRateLabel))") {
+                                ForEach(SpeedRateOption.options) { opt in
                                     Button {
-                                        speechManager.setProvider(provider)
+                                        speechManager.setRate(opt.rate)
                                     } label: {
                                         HStack {
-                                            Text(provider.title)
-                                            if speechManager.currentProvider == provider {
+                                            Text(opt.label)
+                                            if abs(speechManager.speechRate - opt.rate) < 0.01 {
                                                 Image(systemName: "checkmark")
                                             }
                                         }
                                     }
                                 }
-                                Divider()
-                                Menu("\(loc("speed_rate")) (\(speechManager.currentRateLabel))") {
-                                    ForEach(SpeedRateOption.options) { opt in
-                                        Button {
-                                            speechManager.setRate(opt.rate)
-                                        } label: {
-                                            HStack {
-                                                Text(opt.label)
-                                                if abs(speechManager.speechRate - opt.rate) < 0.01 {
-                                                    Image(systemName: "checkmark")
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                                Divider()
-                                Button {
-                                    SettingsWindowController.shared.showWindow(tab: .speech)
-                                } label: {
-                                    Label(loc("voice_settings"), systemImage: "slider.horizontal.3")
-                                }
                             }
-                            
-                            HoverCircleIconButton(
-                                symbolName: showCopiedToast ? "checkmark" : "doc.on.doc",
-                                fontSize: 12,
-                                size: 28,
-                                isActive: showCopiedToast,
-                                activeColor: Color.green,
-                                isDark: isDark,
-                                helpText: "\(loc("copy_translation")) (Enter)"
-                            ) {
-                                copyTranslation()
+                            Divider()
+                            Button {
+                                SettingsWindowController.shared.showWindow(tab: .speech)
+                            } label: {
+                                Label(loc("voice_settings"), systemImage: "slider.horizontal.3")
                             }
                         }
+                        
+                        HoverCircleIconButton(
+                            symbolName: showCopiedToast ? "checkmark" : "doc.on.doc",
+                            fontSize: 12,
+                            size: 28,
+                            isActive: showCopiedToast,
+                            activeColor: Color.green,
+                            isDark: isDark,
+                            helpText: "\(loc("copy_translation")) (Enter)"
+                        ) {
+                            copyTranslation()
+                        }
+                        
+                        Spacer()
+                        
+                        targetLanguageSelector
                     }
                 }
                 .padding(.vertical, 4)
             }
         }
         .padding(.horizontal, 20)
-        .padding(.top, 12)
         .padding(.bottom, 16)
         .transition(.opacity.combined(with: .move(edge: .top)))
+        }
+    }
+    }
+
+    @ViewBuilder
+    private var batchResultSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(TranslationProvider.allCases.filter { service.enabledProviders.contains($0) }) { provider in
+                let isCollapsed = collapsedProviders.contains(provider)
+                let isCollapseHovered = hoveredCollapseProvider == provider
+                VStack(alignment: .leading, spacing: 10) {
+                    if service.enabledProviders.count > 1 {
+                        Button {
+                            if isCollapsed { collapsedProviders.remove(provider) } else { collapsedProviders.insert(provider) }
+                        } label: {
+                        HStack(spacing: 10) {
+                            ProviderIconView(provider: provider, size: 20)
+                            Text(provider.title)
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundColor(secondaryTextColor)
+                            Spacer()
+                            ZStack {
+                                if isCollapseHovered {
+                                    Circle()
+                                        .fill(isDark ? Color.white.opacity(0.20) : Color.black.opacity(0.10))
+                                    Circle()
+                                        .stroke(isDark ? Color.white.opacity(0.28) : Color.black.opacity(0.16), lineWidth: 0.75)
+                                }
+                                Image(systemName: isCollapsed ? "chevron.up" : "chevron.down")
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundColor(primaryTextColor)
+                            }
+                            .frame(width: 28, height: 28)
+                            .contentShape(Circle())
+                            .onHover { hovering in
+                                withAnimation(.easeInOut(duration: 0.15)) {
+                                    hoveredCollapseProvider = hovering ? provider : nil
+                                }
+                            }
+                        }
+                        .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    } else {
+                        HStack(spacing: 10) {
+                            ProviderIconView(provider: provider, size: 22)
+                            Text(provider.title)
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundColor(secondaryTextColor)
+                            Spacer()
+                        }
+                    }
+                    if service.enabledProviders.count == 1 || !isCollapsed {
+                        if service.translatingProviders.contains(provider) {
+                            HStack(spacing: 9) {
+                                ProgressView().scaleEffect(0.7)
+                                Text(loc("translating_progress")).font(.system(size: 14)).foregroundColor(placeholderColor)
+                            }.padding(.vertical, 4)
+                        } else if let error = service.providerErrors[provider] {
+                            Text(error).font(.system(size: 13)).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true)
+                        } else if let result = service.providerResults[provider] {
+                            Text(result)
+                                .font(.system(size: fontSizeManager.currentSize))
+                                .foregroundColor(primaryTextColor)
+                                .lineSpacing(max(3, fontSizeManager.currentSize * 0.22))
+                                .textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            HStack(spacing: 8) {
+                                let isSpeaking = speechManager.isSpeaking && speechManager.speakingSource == .translation && speechManager.speakingText == result
+                                HoverCircleIconButton(
+                                    symbolName: isSpeaking ? "speaker.wave.3.fill" : "speaker.wave.2",
+                                    fontSize: 13,
+                                    size: 28,
+                                    isActive: isSpeaking,
+                                    activeColor: Color.accentColor,
+                                    isDark: isDark,
+                                    helpText: isSpeaking ? loc("stop_speech") : loc("read_aloud")
+                                ) {
+                                    let languageCode = service.effectiveTargetLanguage.bcp47Code ?? AppLanguage.detectLanguage(for: result).bcp47Code
+                                    speechManager.toggleSpeak(text: result, languageCode: languageCode, source: .translation)
+                                }
+                                HoverCircleIconButton(symbolName: "doc.on.doc", fontSize: 12, size: 28, isDark: isDark, helpText: loc("copy_translation")) {
+                                    NSPasteboard.general.clearContents()
+                                    NSPasteboard.general.setString(result, forType: .string)
+                                    showCopiedToast = true
+                                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { showCopiedToast = false }
+                                }
+                            }
+                        }
+                    }
+                }
+                .padding(.vertical, 12)
+                if provider != TranslationProvider.allCases.filter({ service.enabledProviders.contains($0) }).last {
+                    dividerView
+                }
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.bottom, 16)
     }
     
     // MARK: - 语言选择组件
@@ -467,27 +737,26 @@ struct ContentView: View {
                 }
             }
         } label: {
-            HStack(spacing: 3) {
-                Text(service.sourceLanguage.id == "auto" ? service.effectiveSourceLanguage.name : service.sourceLanguage.name)
-                    .font(.system(size: 13, weight: .regular))
-                    .foregroundColor(isSourceLangHovered ? primaryTextColor : secondaryTextColor)
-                
-                Image(systemName: "chevron.down")
+            HStack(spacing: 5) {
+                Image(systemName: "chevron.up.chevron.down")
                     .font(.system(size: 8, weight: .bold))
                     .foregroundColor(secondaryTextColor)
                     .opacity(isSourceLangHovered ? 1.0 : 0.0)
+                
+                Text(service.sourceLanguage.id == "auto" ? service.effectiveSourceLanguage.name : service.sourceLanguage.name)
+                    .font(.system(size: 13, weight: .regular))
+                    .foregroundColor(isSourceLangHovered ? primaryTextColor : secondaryTextColor)
             }
-            .padding(.horizontal, 6)
-            .padding(.vertical, 3)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
             .background(
                 Capsule()
-                    .fill(isSourceLangHovered ? (isDark ? Color.white.opacity(0.12) : Color.black.opacity(0.06)) : Color.clear)
+                    .fill(isSourceLangHovered ? (isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.08)) : Color.clear)
             )
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
-        .offset(x: -6)
         .onHover { hovering in
             withAnimation(.easeInOut(duration: 0.15)) {
                 isSourceLangHovered = hovering
@@ -525,27 +794,26 @@ struct ContentView: View {
                 }
             }
         } label: {
-            HStack(spacing: 3) {
-                Text(service.effectiveTargetLanguage.name)
-                    .font(.system(size: 13, weight: .regular))
-                    .foregroundColor(isTargetLangHovered ? primaryTextColor : secondaryTextColor)
-                
-                Image(systemName: "chevron.down")
+            HStack(spacing: 5) {
+                Image(systemName: "chevron.up.chevron.down")
                     .font(.system(size: 8, weight: .bold))
                     .foregroundColor(secondaryTextColor)
                     .opacity(isTargetLangHovered ? 1.0 : 0.0)
+                
+                Text(service.effectiveTargetLanguage.name)
+                    .font(.system(size: 13, weight: .regular))
+                    .foregroundColor(isTargetLangHovered ? primaryTextColor : secondaryTextColor)
             }
-            .padding(.horizontal, 6)
-            .padding(.vertical, 3)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
             .background(
                 Capsule()
-                    .fill(isTargetLangHovered ? (isDark ? Color.white.opacity(0.12) : Color.black.opacity(0.06)) : Color.clear)
+                    .fill(isTargetLangHovered ? (isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.08)) : Color.clear)
             )
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
-        .offset(x: -6)
         .onHover { hovering in
             withAnimation(.easeInOut(duration: 0.15)) {
                 isTargetLangHovered = hovering
@@ -583,8 +851,7 @@ struct ContentView: View {
                 }
                 .frame(height: currentContentHeight)
             }
-            .frame(width: windowManager.widthMode.cardWidth)
-            .fixedSize(horizontal: false, vertical: true)
+            .frame(width: windowManager.currentCardWidth)
             // MARK: - Apple 官方 Liquid Glass 原生液态玻璃效果
             .glassEffect(.regular, in: .rect(cornerRadius: cardRadius))
             .background(heightReporter)
@@ -676,7 +943,9 @@ struct ContentView: View {
             if let userInfo = notification.userInfo,
                let text = userInfo["text"] as? String {
                 DispatchQueue.main.async {
+                    service.resetLanguagesToAuto()
                     service.inputText = text
+                    windowManager.updateWidthForInput(text: text, fontSize: fontSizeManager.currentSize)
                     let autoTranslate = (userInfo["autoTranslate"] as? Bool) ?? true
                     if autoTranslate {
                         service.submitTranslation()
@@ -787,6 +1056,11 @@ struct HoverCircleIconView: View {
                         ),
                         lineWidth: 0.75
                     )
+            } else if isHovered {
+                Circle()
+                    .fill(isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.08))
+                Circle()
+                    .stroke(isDark ? Color.white.opacity(0.16) : Color.black.opacity(0.10), lineWidth: 0.75)
             }
             
             // 图标与播放动态音波
@@ -802,14 +1076,14 @@ struct HoverCircleIconView: View {
             }
         }
         .frame(width: size, height: size)
-        .glassEffect(.clear, in: .circle)
         .shadow(
-            color: isActive ? tintColor.opacity(isDark ? 0.40 : 0.25) : Color.clear,
+            color: isActive ? tintColor.opacity(isDark ? 0.40 : 0.25) : (isHovered ? Color.black.opacity(0.10) : Color.clear),
             radius: 5,
             x: 0,
             y: 1
         )
         .contentShape(Circle())
+        .animation(.easeInOut(duration: 0.15), value: isHovered)
         .onHover { hovering in
             withAnimation(.easeInOut(duration: 0.16)) {
                 isHovered = hovering

@@ -426,7 +426,7 @@ public enum TranslationProvider: String, CaseIterable, Identifiable {
     
     public var assetImageName: String? {
         switch self {
-        case .system: return nil
+        case .system: return "Default"
         case .google: return "google"
         case .deepl: return "deepl"
         case .microsoft: return "Microsoft"

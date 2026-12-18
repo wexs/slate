@@ -77,14 +77,23 @@ public final class MenuBarManager: NSObject, ObservableObject {
         guard let button = statusItem?.button else { return }
         
         let menu = NSMenu()
-        let summonSymbol = GlobalHotKeyManager.shared.currentShortcut.displaySymbol
-        let selectionSymbol = GlobalHotKeyManager.shared.currentSelectionShortcut.displaySymbol
-        let ocrSymbol = GlobalHotKeyManager.shared.currentOcrShortcut.displaySymbol
+        let summonShortcut = GlobalHotKeyManager.shared.currentShortcut
+        let selectionShortcut = GlobalHotKeyManager.shared.currentSelectionShortcut
+        let ocrShortcut = GlobalHotKeyManager.shared.currentOcrShortcut
         
         // 1. 快捷呼出操作
-        menu.addItem(NSMenuItem(title: "\(loc("menu_toggle_translate")) (\(summonSymbol))", action: #selector(toggleTranslate), keyEquivalent: ""))
-        menu.addItem(NSMenuItem(title: "\(loc("menu_selection_translate")) (\(selectionSymbol))", action: #selector(triggerSelectionTranslate), keyEquivalent: ""))
-        menu.addItem(NSMenuItem(title: "\(loc("menu_ocr_translate")) (\(ocrSymbol))", action: #selector(triggerOcrTranslate), keyEquivalent: ""))
+        let summonItem = NSMenuItem(title: loc("menu_toggle_translate"), action: #selector(toggleTranslate), keyEquivalent: summonShortcut.keyEquivalent)
+        summonItem.keyEquivalentModifierMask = summonShortcut.keyEquivalentModifierMask
+        menu.addItem(summonItem)
+        
+        let selectionItem = NSMenuItem(title: loc("menu_selection_translate"), action: #selector(triggerSelectionTranslate), keyEquivalent: selectionShortcut.keyEquivalent)
+        selectionItem.keyEquivalentModifierMask = selectionShortcut.keyEquivalentModifierMask
+        menu.addItem(selectionItem)
+        
+        let ocrItem = NSMenuItem(title: loc("menu_ocr_translate"), action: #selector(triggerOcrTranslate), keyEquivalent: ocrShortcut.keyEquivalent)
+        ocrItem.keyEquivalentModifierMask = ocrShortcut.keyEquivalentModifierMask
+        menu.addItem(ocrItem)
+        
         menu.addItem(NSMenuItem.separator())
         
         // 2. 可切换的翻译选项

@@ -21,6 +21,7 @@ public struct WindowLayout {
     public static let horizontalPadding: CGFloat = 50
     public static let topPadding: CGFloat = 46
     public static let bottomPadding: CGFloat = 66
+    public static let topAnchorFraction: CGFloat = 0.15
     
     public static var totalHorizontalPadding: CGFloat {
         horizontalPadding * 2 // 100
@@ -76,6 +77,12 @@ final class WindowManager: NSObject, NSWindowDelegate, ObservableObject {
     }
     
     @Published var widthMode: WindowWidthMode = .standard
+    @Published private(set) var automaticCardWidth: CGFloat?
+
+    var currentCardWidth: CGFloat {
+        max(widthMode.cardWidth, automaticCardWidth ?? 0)
+    }
+
     
     @Published var closeOnClickOutside: Bool = true {
         didSet {
@@ -96,7 +103,7 @@ final class WindowManager: NSObject, NSWindowDelegate, ObservableObject {
         
         guard let panel = window, let screen = NSScreen.main else { return }
         let currentFrame = panel.frame
-        let targetWidth = mode.windowWidth
+        let targetWidth = currentCardWidth + WindowLayout.totalHorizontalPadding
         let screenRect = screen.visibleFrame
         
         let newX = screenRect.origin.x + (screenRect.width - targetWidth) / 2
@@ -109,7 +116,7 @@ final class WindowManager: NSObject, NSWindowDelegate, ObservableObject {
         guard window == nil else { return }
         
         let panel = CustomPanel(
-            contentRect: NSRect(x: 0, y: 0, width: widthMode.windowWidth, height: WindowLayout.initialWindowHeight),
+            contentRect: NSRect(x: 0, y: 0, width: currentCardWidth + WindowLayout.totalHorizontalPadding, height: WindowLayout.initialWindowHeight),
             styleMask: [.borderless, .fullSizeContentView],
             backing: .buffered,
             defer: false
@@ -148,13 +155,13 @@ final class WindowManager: NSObject, NSWindowDelegate, ObservableObject {
     func centerWindow() {
         guard let panel = window, let screen = NSScreen.main else { return }
         let screenRect = screen.visibleFrame
-        let panelWidth = widthMode.windowWidth
+        let panelWidth = currentCardWidth + WindowLayout.totalHorizontalPadding
         let panelHeight = panel.frame.height
         
         let x = screenRect.origin.x + (screenRect.width - panelWidth) / 2
-        // Place the window's top edge 20% down from the top of the usable screen.
+        // Place the window's top edge 15% down from the top of the usable screen.
         // Height growth is anchored to this top edge, leaving room below for long text.
-        let topInset = screenRect.height * 0.20
+        let topInset = screenRect.height * WindowLayout.topAnchorFraction
         let y = min(
             screenRect.maxY - panelHeight,
             max(screenRect.minY, screenRect.maxY - topInset - panelHeight)
@@ -186,7 +193,7 @@ final class WindowManager: NSObject, NSWindowDelegate, ObservableObject {
         guard let panel = window, panel.isVisible, newHeight > 20 else { return }
         let currentFrame = panel.frame
         let targetHeight = newHeight + WindowLayout.totalVerticalPadding
-        let targetWidth = widthMode.windowWidth
+        let targetWidth = currentCardWidth + WindowLayout.totalHorizontalPadding
         
         guard let screen = panel.screen ?? NSScreen.main else { return }
         let screenRect = screen.visibleFrame
@@ -205,6 +212,63 @@ final class WindowManager: NSObject, NSWindowDelegate, ObservableObject {
         CATransaction.setDisableActions(true)
         panel.setFrame(newFrame, display: true, animate: false)
         CATransaction.commit()
+    }
+
+    func updateWidthForInput(text: String, fontSize: CGFloat) {
+        applyAutomaticWidth(for: text, fontSize: fontSize)
+    }
+
+    private func applyAutomaticWidth(for text: String, fontSize: CGFloat) {
+        let baseWidth = widthMode.cardWidth
+        let trimmedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let targetCardWidth: CGFloat
+        let autoExpandCharacterThreshold = 100
+
+        if trimmedText.isEmpty || trimmedText.count < autoExpandCharacterThreshold {
+            targetCardWidth = baseWidth
+        } else {
+            let font = NSFont.systemFont(ofSize: fontSize)
+            let attributes: [NSAttributedString.Key: Any] = [.font: font]
+            let paragraphs = trimmedText.components(separatedBy: .newlines)
+            let lineHeight = max(font.pointSize, font.ascender - font.descender + font.leading)
+            let screen = window?.screen ?? NSScreen.main
+            let maximumCardWidth = min(960, max(baseWidth, (screen?.visibleFrame.width ?? 1200) - WindowLayout.totalHorizontalPadding))
+
+            func maximumWrappedLines(at cardWidth: CGFloat) -> Int {
+                paragraphs.map { paragraph in
+                    let bounds = (paragraph as NSString).boundingRect(
+                        with: CGSize(width: max(1, cardWidth - 48), height: .greatestFiniteMagnitude),
+                        options: [.usesLineFragmentOrigin, .usesFontLeading],
+                        attributes: attributes,
+                        context: nil
+                    )
+                    return max(1, Int(ceil((bounds.height - 0.5) / lineHeight)))
+                }.max() ?? 1
+            }
+
+            if maximumWrappedLines(at: baseWidth) <= 2 {
+                targetCardWidth = baseWidth
+            } else {
+                var candidateWidth = baseWidth
+                while candidateWidth < maximumCardWidth {
+                    candidateWidth = min(candidateWidth + 40, maximumCardWidth)
+                    if maximumWrappedLines(at: candidateWidth) <= 2 { break }
+                }
+                targetCardWidth = candidateWidth
+            }
+        }
+
+        let newAutomaticWidth = targetCardWidth > baseWidth ? targetCardWidth : nil
+        guard automaticCardWidth != newAutomaticWidth else { return }
+        automaticCardWidth = newAutomaticWidth
+
+        guard let panel = window, panel.isVisible,
+              let screen = panel.screen ?? NSScreen.main else { return }
+        let currentFrame = panel.frame
+        let targetWidth = currentCardWidth + WindowLayout.totalHorizontalPadding
+        let newX = screen.visibleFrame.origin.x + (screen.visibleFrame.width - targetWidth) / 2
+        let newFrame = NSRect(x: newX, y: currentFrame.origin.y, width: targetWidth, height: currentFrame.height)
+        panel.animator().setFrame(newFrame, display: true)
     }
     
     var isClearContentOnOpenEnabled: Bool {
@@ -237,12 +301,24 @@ final class WindowManager: NSObject, NSWindowDelegate, ObservableObject {
         setupWindow()
         guard let panel = window else { return }
         
+        TranslationService.shared.resetLanguagesToAuto()
+
+        let textForWidth: String
+        if let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            textForWidth = text
+        } else if text == nil && isClearContentOnOpenEnabled {
+            textForWidth = ""
+        } else {
+            textForWidth = TranslationService.shared.inputText
+        }
+        applyAutomaticWidth(for: textForWidth, fontSize: FontSizeManager.shared.currentSize)
+        
         if text == nil {
             if isClearContentOnOpenEnabled {
                 NotificationCenter.default.post(name: NSNotification.Name("ClearTranslationContent"), object: nil)
-                centerWindow()
             }
         }
+        centerWindow()
         
         panel.makeKeyAndOrderFront(nil)
         panel.orderFrontRegardless()
@@ -270,6 +346,7 @@ final class WindowManager: NSObject, NSWindowDelegate, ObservableObject {
     func hideWindow() {
         SpeechManager.shared.stop()
         TranslationService.shared.invalidateActiveSession()
+        TranslationService.shared.resetLanguagesToAuto()
         if isClearContentOnOpenEnabled {
             NotificationCenter.default.post(name: NSNotification.Name("ClearTranslationContent"), object: nil)
         }

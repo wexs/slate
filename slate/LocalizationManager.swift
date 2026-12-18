@@ -149,6 +149,61 @@ public final class LocalizationManager: ObservableObject {
             case "en": return "Configure Services..."
             default: return "配置翻译服务..."
             }
+        case "lang_mismatch_title":
+            switch currentResolvedLanguage {
+            case "zh-Hant": return "語言可能不匹配"
+            case "ja": return "言語が一致しない可能性があります"
+            case "ko": return "언어가 일치하지 않을 수 있습니다"
+            case "ru": return "Возможно несоответствие языка"
+            case "es": return "Posible desajuste de idioma"
+            case "fr": return "Incompatibilité de langue possible"
+            case "en": return "Language Mismatch"
+            default: return "语言可能不匹配"
+            }
+        case "lang_mismatch_desc":
+            switch currentResolvedLanguage {
+            case "zh-Hant": return "檢測到輸入可能為「%@」，與所選「%@」不一致"
+            case "ja": return "入力は「%@」の可能性がありますが、選択された「%@」と異なります"
+            case "ko": return "입력이 '%@'일 수 있으나 선택한 '%@'와(과) 일치하지 않습니다"
+            case "ru": return "Введенный текст может быть на %@, что не совпадает с выбранным %@"
+            case "es": return "La entrada puede ser %@, que no coincide con %@ seleccionado"
+            case "fr": return "Le texte saisi semble être du %@, ce qui ne correspond pas au %@ sélectionné"
+            case "en": return "Input may be %@, which does not match selected %@"
+            default: return "检测到输入可能为「%@」，与所选「%@」不一致"
+            }
+        case "restore_auto_detect":
+            switch currentResolvedLanguage {
+            case "zh-Hant": return "恢復自動檢測"
+            case "ja": return "自動検出に戻す"
+            case "ko": return "자동 감지로 복원"
+            case "ru": return "Вернуть автоопределение"
+            case "es": return "Restaurar autodetección"
+            case "fr": return "Rétablir détection auto"
+            case "en": return "Restore Auto-Detect"
+            default: return "恢复自动检测"
+            }
+        case "no_translation_result":
+            switch currentResolvedLanguage {
+            case "zh-Hant": return "未獲取到翻譯內容"
+            case "ja": return "翻訳結果を取得できませんでした"
+            case "ko": return "번역 결과를 가져오지 못했습니다"
+            case "ru": return "Не удалось получить перевод"
+            case "es": return "No se obtuvo resultado"
+            case "fr": return "Aucun résultat de traduction"
+            case "en": return "No translation result"
+            default: return "未获取到翻译内容"
+            }
+        case "retry_translation":
+            switch currentResolvedLanguage {
+            case "zh-Hant": return "重試"
+            case "ja": return "再試行"
+            case "ko": return "재시도"
+            case "ru": return "Повторить"
+            case "es": return "Reintentar"
+            case "fr": return "Réessayer"
+            case "en": return "Retry"
+            default: return "重试"
+            }
         default:
             return key
         }

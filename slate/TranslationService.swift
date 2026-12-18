@@ -64,6 +64,12 @@ final class TranslationService: ObservableObject {
     @Published var hasSubmitted: Bool = false
     @Published var lastTranslatedInput: String = ""
     @Published var errorMessage: String? = nil
+    @Published var enabledProviders: Set<TranslationProvider> = [] {
+        didSet { UserDefaults.standard.set(enabledProviders.map(\.rawValue), forKey: "app_enabled_translation_providers") }
+    }
+    @Published var providerResults: [TranslationProvider: String] = [:]
+    @Published var providerErrors: [TranslationProvider: String] = [:]
+    @Published var translatingProviders: Set<TranslationProvider> = []
     
     var hasContent: Bool {
         return !inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
@@ -123,6 +129,23 @@ final class TranslationService: ObservableObject {
         }
     }
     
+    public var hasSourceLanguageMismatch: Bool {
+        guard sourceLanguage.id != "auto" else { return false }
+        let trimmed = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        let detected = detectedSourceLanguage ?? AppLanguage.detectLanguage(for: trimmed)
+        if detected.isChinese && sourceLanguage.isChinese {
+            return false
+        }
+        return detected.id != sourceLanguage.id
+    }
+    
+    public var detectedLanguageForInput: AppLanguage {
+        let trimmed = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return .simplifiedChinese }
+        return detectedSourceLanguage ?? AppLanguage.detectLanguage(for: trimmed)
+    }
+    
     @Published var currentProvider: TranslationProvider {
         didSet {
             UserDefaults.standard.set(currentProvider.rawValue, forKey: "app_translation_provider")
@@ -138,6 +161,8 @@ final class TranslationService: ObservableObject {
     init() {
         let savedProvider = UserDefaults.standard.string(forKey: "app_translation_provider") ?? "system"
         self.currentProvider = TranslationProvider(rawValue: savedProvider) ?? .system
+        let savedProviders = UserDefaults.standard.stringArray(forKey: "app_enabled_translation_providers") ?? []
+        self.enabledProviders = Set(savedProviders.compactMap(TranslationProvider.init(rawValue:)))
         
         let primaryId = UserDefaults.standard.string(forKey: "app_primary_language") ?? "zh-Hans"
         let primary = AppLanguage.concreteTargetLanguages.first(where: { $0.id == primaryId }) ?? .simplifiedChinese
@@ -163,6 +188,12 @@ final class TranslationService: ObservableObject {
         }
     }
     
+    func resetLanguagesToAuto() {
+        sourceLanguage = .auto
+        targetLanguage = .autoSelect
+        detectedSourceLanguage = nil
+    }
+
     func onInputChanged(_ newText: String) {
         let trimmed = newText.trimmingCharacters(in: .whitespacesAndNewlines)
         DispatchQueue.main.async { [weak self] in
@@ -170,6 +201,9 @@ final class TranslationService: ObservableObject {
             if trimmed.isEmpty {
                 self.clearContent()
             } else {
+                if trimmed != self.lastTranslatedInput {
+                    self.resetLanguagesToAuto()
+                }
                 self.adjustLanguagesIfNeeded(for: trimmed)
             }
         }
@@ -219,9 +253,14 @@ final class TranslationService: ObservableObject {
         lastTranslatedInput = ""
         lastTranslatedPairKey = ""
         detectedSourceLanguage = nil
+        sourceLanguage = .auto
+        targetLanguage = .autoSelect
         hasSubmitted = false
         isTranslating = false
         errorMessage = nil
+        providerResults = [:]
+        providerErrors = [:]
+        translatingProviders = []
     }
     
     func submitTranslation(onAlreadyTranslatedCopy: (() -> Void)? = nil) {
@@ -237,10 +276,14 @@ final class TranslationService: ObservableObject {
         }
         
         let trimmed = rawInput
+        if !enabledProviders.isEmpty {
+            submitBatchTranslation(text: trimmed)
+            return
+        }
         let currentPairKey = "\(currentProvider.rawValue)_\(effectiveSourceLanguage.id)_\(effectiveTargetLanguage.id)"
         
         // If already translated for the same input, same provider, and same pair, copy to clipboard
-        if hasSubmitted && !translatedText.isEmpty && trimmed == lastTranslatedInput && currentPairKey == lastTranslatedPairKey {
+        if enabledProviders.isEmpty && hasSubmitted && !translatedText.isEmpty && trimmed == lastTranslatedInput && currentPairKey == lastTranslatedPairKey {
             DispatchQueue.main.async {
                 onAlreadyTranslatedCopy?()
             }
@@ -270,6 +313,73 @@ final class TranslationService: ObservableObject {
             self.errorMessage = nil
             
             self.performTranslation(for: trimmed, provider: self.currentProvider)
+        }
+    }
+
+    private func submitBatchTranslation(text: String) {
+        translationTask?.cancel()
+        adjustLanguagesIfNeeded(for: text)
+        hasSubmitted = true
+        lastTranslatedInput = text
+        translatedText = ""
+        errorMessage = nil
+        providerResults = [:]
+        providerErrors = [:]
+        translatingProviders = enabledProviders
+        isTranslating = true
+        let providers = TranslationProvider.allCases.filter { enabledProviders.contains($0) }
+        let source = effectiveSourceLanguage
+        let target = effectiveTargetLanguage
+        translationTask = Task { [weak self] in
+            guard let self else { return }
+            await withTaskGroup(of: (TranslationProvider, String?, String?).self) { group in
+                for provider in providers {
+                    group.addTask { [weak self] in
+                        guard let self else { return (provider, nil, "") }
+                        do { return (provider, try await self.translate(text: text, provider: provider, source: source, target: target), nil) }
+                        catch { return (provider, nil, error.localizedDescription) }
+                    }
+                }
+                for await (provider, value, message) in group {
+                    guard !Task.isCancelled else { continue }
+                    if let value { self.providerResults[provider] = value }
+                    if let message { self.providerErrors[provider] = message }
+                    self.translatingProviders.remove(provider)
+                }
+            }
+            self.isTranslating = false
+            if let first = providers.first, let result = self.providerResults[first] { self.translatedText = result }
+            if !self.providerResults.isEmpty { TranslationUsageTracker.shared.recordSuccessfulTranslation(text) }
+        }
+    }
+
+    private func translate(text: String, provider: TranslationProvider, source: AppLanguage, target: AppLanguage) async throws -> String {
+        guard !provider.requiresConfig || provider.isConfigured else {
+            throw NSError(domain: "Translation", code: 1, userInfo: [NSLocalizedDescriptionKey: LocalizationManager.shared.t("service_not_configured_prompt", provider.title)])
+        }
+        switch provider {
+        case .system: return try await BuiltinOnlineTranslator.translate(text: text, source: source, target: target)
+        case .google:
+            let pair = resolveGoogleLanguagePair(for: text)
+            return try await GoogleTranslator.translate(text: text, sourceCode: pair.source, targetCode: pair.target, apiKey: GoogleConfig.shared.apiKey)
+        case .deepl:
+            let pair = resolveDeepLLanguagePair(for: text)
+            return try await DeepLTranslator.translate(text: text, sourceCode: pair.source, targetCode: pair.target, authKey: DeepLConfig.shared.authKey)
+        case .microsoft:
+            let pair = resolveMicrosoftLanguagePair(for: text)
+            return try await MicrosoftTranslator.translate(text: text, sourceCode: pair.source, targetCode: pair.target, apiKey: MicrosoftConfig.shared.apiKey, region: MicrosoftConfig.shared.region)
+        case .papago:
+            let pair = resolvePapagoLanguagePair(for: text)
+            return try await PapagoTranslator.translate(text: text, sourceCode: pair.source, targetCode: pair.target, clientId: PapagoConfig.shared.clientId, clientSecret: PapagoConfig.shared.clientSecret)
+        case .baidu:
+            let pair = resolveBaiduLanguagePair(for: text)
+            return try await BaiduTranslator.translate(text: text, sourceCode: pair.source, targetCode: pair.target, appId: BaiduConfig.shared.appId, secretKey: BaiduConfig.shared.secretKey)
+        case .alibaba:
+            let pair = resolveAlibabaLanguagePair(for: text)
+            return try await AlibabaTranslator.translate(text: text, sourceCode: pair.source, targetCode: pair.target, accessKeyId: AlibabaConfig.shared.accessKeyId, accessKeySecret: AlibabaConfig.shared.accessKeySecret)
+        case .volcengine:
+            let pair = resolveVolcengineLanguagePair(for: text)
+            return try await VolcengineTranslator.translate(text: text, sourceCode: pair.source, targetCode: pair.target, accessKey: VolcengineConfig.shared.accessKey, secretKey: VolcengineConfig.shared.secretKey)
         }
     }
     
@@ -359,16 +469,41 @@ final class TranslationService: ObservableObject {
                 }
                 
                 guard !Task.isCancelled else { return }
-                self.translatedText = result
-                self.lastTranslatedInput = text
-                TranslationUsageTracker.shared.recordSuccessfulTranslation(text)
+                let trimmedResult = result.trimmingCharacters(in: .whitespacesAndNewlines)
+                let trimmedInput = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                
+                // If translation returned empty or returned the untranslated input itself
+                // when there is an obvious source language mismatch:
+                if (trimmedResult.isEmpty || trimmedResult == trimmedInput) && self.hasSourceLanguageMismatch {
+                    self.translatedText = ""
+                    let detected = self.detectedLanguageForInput
+                    self.errorMessage = LocalizationManager.shared.t(
+                        "lang_mismatch_desc",
+                        detected.name,
+                        self.sourceLanguage.name
+                    )
+                } else {
+                    self.translatedText = result
+                    self.lastTranslatedInput = text
+                    TranslationUsageTracker.shared.recordSuccessfulTranslation(text)
+                    self.errorMessage = nil
+                }
                 self.isTranslating = false
-                self.errorMessage = nil
             } catch {
                 guard !Task.isCancelled else { return }
                 if (error as? CancellationError) != nil { return }
                 self.isTranslating = false
-                self.errorMessage = error.localizedDescription
+                self.translatedText = ""
+                if self.hasSourceLanguageMismatch {
+                    let detected = self.detectedLanguageForInput
+                    self.errorMessage = LocalizationManager.shared.t(
+                        "lang_mismatch_desc",
+                        detected.name,
+                        self.sourceLanguage.name
+                    )
+                } else {
+                    self.errorMessage = error.localizedDescription
+                }
             }
         }
     }

@@ -721,18 +721,22 @@ public struct SettingsView: View {
                     .foregroundColor(.secondary)
                     .padding(.horizontal, 8)
                     .padding(.top, 4)
+                Text("勾选多个服务以同时翻译")
+                    .font(.system(size: 10))
+                    .foregroundColor(.secondary)
+                    .padding(.horizontal, 8)
                 
                 ScrollView {
                     VStack(spacing: 3) {
                         ForEach(TranslationProvider.allCases) { provider in
                             let isSelectedForEdit = selectedProviderForEdit == provider
                             let isDefault = translationService.currentProvider == provider
-                            
-                            Button {
-                                selectedProviderForEdit = provider
-                                testSuccess = nil
-                                testMessage = ""
-                            } label: {
+                            HStack(spacing: 2) {
+                              Button {
+                                  selectedProviderForEdit = provider
+                                  testSuccess = nil
+                                  testMessage = ""
+                              } label: {
                                 HStack(spacing: 9) {
                                     // 品牌小图标（无底色，无多余边距，25%圆角完整显示）
                                     ProviderIconView(provider: provider, size: 24, isSelected: isSelectedForEdit)
@@ -767,8 +771,23 @@ public struct SettingsView: View {
                                         .fill(isSelectedForEdit ? Color.accentColor : Color.clear)
                                 )
                                 .contentShape(Rectangle())
+                              }
+                              .buttonStyle(.plain)
+                              Button {
+                                  if translationService.enabledProviders.contains(provider) {
+                                      translationService.enabledProviders.remove(provider)
+                                  } else {
+                                      translationService.enabledProviders.insert(provider)
+                                  }
+                              } label: {
+                                  Image(systemName: translationService.enabledProviders.contains(provider) ? "checkmark.circle.fill" : "circle")
+                                      .font(.system(size: 14))
+                                      .foregroundColor(translationService.enabledProviders.contains(provider) ? .accentColor : .secondary.opacity(0.55))
+                                      .frame(width: 24, height: 30)
+                              }
+                              .buttonStyle(.plain)
+                              .help("启用此服务进行批量翻译")
                             }
-                            .buttonStyle(.plain)
                         }
                     }
                 }
