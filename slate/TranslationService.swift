@@ -65,11 +65,23 @@ final class TranslationService: ObservableObject {
     @Published var lastTranslatedInput: String = ""
     @Published var errorMessage: String? = nil
     @Published var enabledProviders: Set<TranslationProvider> = [] {
-        didSet { UserDefaults.standard.set(enabledProviders.map(\.rawValue), forKey: "app_enabled_translation_providers") }
+        didSet {
+            UserDefaults.standard.set(enabledProviders.map(\.rawValue), forKey: "app_enabled_translation_providers")
+            var cancelledProviderTask = false
+            for provider in oldValue.subtracting(enabledProviders) {
+                if let task = providerTranslationTasks.removeValue(forKey: provider) {
+                    task.cancel()
+                    cancelledProviderTask = true
+                }
+                translatingProviders.remove(provider)
+            }
+            if cancelledProviderTask { isTranslating = !translatingProviders.isEmpty }
+        }
     }
     @Published var providerResults: [TranslationProvider: String] = [:]
     @Published var providerErrors: [TranslationProvider: String] = [:]
     @Published var translatingProviders: Set<TranslationProvider> = []
+    @Published var collapsedProviders: Set<TranslationProvider> = []
     
     var hasContent: Bool {
         return !inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
@@ -157,6 +169,10 @@ final class TranslationService: ObservableObject {
     }
     
     private var translationTask: Task<Void, Never>?
+    private var providerTranslationTasks: [TranslationProvider: Task<Void, Never>] = [:]
+    private var attemptedProviders: Set<TranslationProvider> = []
+    private var batchSubmissionID = UUID()
+    private var usageRecordedSubmissionID: UUID?
     
     init() {
         let savedProvider = UserDefaults.standard.string(forKey: "app_translation_provider") ?? "system"
@@ -183,6 +199,7 @@ final class TranslationService: ObservableObject {
     
     public func invalidateActiveSession() {
         self.translationTask?.cancel()
+        cancelProviderTranslationTasks()
         if self.isTranslating {
             self.isTranslating = false
         }
@@ -247,6 +264,7 @@ final class TranslationService: ObservableObject {
     
     func clearContent() {
         translationTask?.cancel()
+        cancelProviderTranslationTasks()
         SpeechManager.shared.stop()
         inputText = ""
         translatedText = ""
@@ -261,6 +279,7 @@ final class TranslationService: ObservableObject {
         providerResults = [:]
         providerErrors = [:]
         translatingProviders = []
+        attemptedProviders = []
     }
     
     func submitTranslation(onAlreadyTranslatedCopy: (() -> Void)? = nil) {
@@ -318,6 +337,7 @@ final class TranslationService: ObservableObject {
 
     private func submitBatchTranslation(text: String) {
         translationTask?.cancel()
+        cancelProviderTranslationTasks()
         adjustLanguagesIfNeeded(for: text)
         hasSubmitted = true
         lastTranslatedInput = text
@@ -325,32 +345,90 @@ final class TranslationService: ObservableObject {
         errorMessage = nil
         providerResults = [:]
         providerErrors = [:]
-        translatingProviders = enabledProviders
+        batchSubmissionID = UUID()
+        usageRecordedSubmissionID = nil
+        let providers = TranslationProvider.allCases.filter {
+            enabledProviders.contains($0) && (enabledProviders.count == 1 || !collapsedProviders.contains($0))
+        }
+        attemptedProviders = Set(providers)
+        translatingProviders = Set(providers)
         isTranslating = true
-        let providers = TranslationProvider.allCases.filter { enabledProviders.contains($0) }
         let source = effectiveSourceLanguage
         let target = effectiveTargetLanguage
-        translationTask = Task { [weak self] in
-            guard let self else { return }
-            await withTaskGroup(of: (TranslationProvider, String?, String?).self) { group in
-                for provider in providers {
-                    group.addTask { [weak self] in
-                        guard let self else { return (provider, nil, "") }
-                        do { return (provider, try await self.translate(text: text, provider: provider, source: source, target: target), nil) }
-                        catch { return (provider, nil, error.localizedDescription) }
-                    }
-                }
-                for await (provider, value, message) in group {
-                    guard !Task.isCancelled else { continue }
-                    if let value { self.providerResults[provider] = value }
-                    if let message { self.providerErrors[provider] = message }
-                    self.translatingProviders.remove(provider)
-                }
-            }
-            self.isTranslating = false
-            if let first = providers.first, let result = self.providerResults[first] { self.translatedText = result }
-            if !self.providerResults.isEmpty { TranslationUsageTracker.shared.recordSuccessfulTranslation(text) }
+        for provider in providers {
+            startProviderTranslation(provider, text: text, source: source, target: target, submissionID: batchSubmissionID)
         }
+        isTranslating = !providers.isEmpty
+    }
+
+    func setProviderCollapsed(_ provider: TranslationProvider, collapsed: Bool) {
+        guard enabledProviders.count > 1, enabledProviders.contains(provider) else { return }
+
+        if collapsed {
+            collapsedProviders.insert(provider)
+            if let task = providerTranslationTasks.removeValue(forKey: provider) {
+                task.cancel()
+                attemptedProviders.remove(provider)
+                translatingProviders.remove(provider)
+                isTranslating = !translatingProviders.isEmpty
+            }
+            return
+        }
+
+        collapsedProviders.remove(provider)
+        let trimmedInput = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard hasSubmitted,
+              trimmedInput == lastTranslatedInput,
+              !attemptedProviders.contains(provider),
+              providerResults[provider] == nil,
+              providerErrors[provider] == nil else { return }
+
+        attemptedProviders.insert(provider)
+        translatingProviders.insert(provider)
+        isTranslating = true
+        startProviderTranslation(
+            provider,
+            text: trimmedInput,
+            source: effectiveSourceLanguage,
+            target: effectiveTargetLanguage,
+            submissionID: batchSubmissionID
+        )
+    }
+
+    private func startProviderTranslation(
+        _ provider: TranslationProvider,
+        text: String,
+        source: AppLanguage,
+        target: AppLanguage,
+        submissionID: UUID
+    ) {
+        providerTranslationTasks[provider]?.cancel()
+        providerTranslationTasks[provider] = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let result = try await self.translate(text: text, provider: provider, source: source, target: target)
+                guard !Task.isCancelled, self.batchSubmissionID == submissionID else { return }
+                self.providerResults[provider] = result
+                if self.translatedText.isEmpty { self.translatedText = result }
+                if self.usageRecordedSubmissionID != submissionID {
+                    TranslationUsageTracker.shared.recordSuccessfulTranslation(text)
+                    self.usageRecordedSubmissionID = submissionID
+                }
+            } catch {
+                guard !Task.isCancelled, self.batchSubmissionID == submissionID else { return }
+                self.providerErrors[provider] = error.localizedDescription
+            }
+            guard self.batchSubmissionID == submissionID else { return }
+            self.providerTranslationTasks.removeValue(forKey: provider)
+            self.translatingProviders.remove(provider)
+            self.isTranslating = !self.translatingProviders.isEmpty
+        }
+    }
+
+    private func cancelProviderTranslationTasks() {
+        providerTranslationTasks.values.forEach { $0.cancel() }
+        providerTranslationTasks.removeAll()
+        translatingProviders.removeAll()
     }
 
     private func translate(text: String, provider: TranslationProvider, source: AppLanguage, target: AppLanguage) async throws -> String {

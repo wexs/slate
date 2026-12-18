@@ -19,7 +19,6 @@ struct ContentView: View {
     @State private var isSourceLangHovered: Bool = false
     @State private var isTargetLangHovered: Bool = false
     @State private var scrollContentHeight: CGFloat = 0
-    @State private var collapsedProviders: Set<TranslationProvider> = []
     @State private var hoveredCollapseProvider: TranslationProvider? = nil
     
     private var maxContentHeight: CGFloat {
@@ -614,12 +613,12 @@ struct ContentView: View {
     private var batchResultSection: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(TranslationProvider.allCases.filter { service.enabledProviders.contains($0) }) { provider in
-                let isCollapsed = collapsedProviders.contains(provider)
+                let isCollapsed = service.collapsedProviders.contains(provider)
                 let isCollapseHovered = hoveredCollapseProvider == provider
                 VStack(alignment: .leading, spacing: 10) {
                     if service.enabledProviders.count > 1 {
                         Button {
-                            if isCollapsed { collapsedProviders.remove(provider) } else { collapsedProviders.insert(provider) }
+                            service.setProviderCollapsed(provider, collapsed: !isCollapsed)
                         } label: {
                         HStack(spacing: 10) {
                             ProviderIconView(provider: provider, size: 20)
@@ -704,7 +703,7 @@ struct ContentView: View {
             }
         }
         .padding(.horizontal, 20)
-        .padding(.bottom, 16)
+        .padding(.bottom, 4)
     }
     
     // MARK: - 语言选择组件
