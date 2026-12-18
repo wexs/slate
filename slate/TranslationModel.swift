@@ -362,6 +362,7 @@ public struct AppLanguage: Identifiable, Hashable {
 
 public enum TranslationProvider: String, CaseIterable, Identifiable {
     case system = "system"
+    case indexTranslate = "indexTranslate"
     case google = "google"
     case deepl = "deepl"
     case microsoft = "microsoft"
@@ -375,6 +376,7 @@ public enum TranslationProvider: String, CaseIterable, Identifiable {
     public var title: String {
         switch self {
         case .system: return loc("provider_system")
+        case .indexTranslate: return loc("provider_index_translate")
         case .google: return loc("provider_google")
         case .deepl: return loc("provider_deepl")
         case .microsoft: return loc("provider_microsoft")
@@ -388,6 +390,7 @@ public enum TranslationProvider: String, CaseIterable, Identifiable {
     public var shortName: String {
         switch self {
         case .system: return loc("provider_short_system")
+        case .indexTranslate: return loc("provider_short_index_translate")
         case .google: return loc("provider_short_google")
         case .deepl: return loc("provider_short_deepl")
         case .microsoft: return loc("provider_short_microsoft")
@@ -401,6 +404,7 @@ public enum TranslationProvider: String, CaseIterable, Identifiable {
     public var subtitle: String {
         switch self {
         case .system: return loc("provider_system_sub")
+        case .indexTranslate: return loc("provider_index_translate_sub")
         case .google: return loc("provider_google_sub")
         case .deepl: return loc("provider_deepl_sub")
         case .microsoft: return loc("provider_microsoft_sub")
@@ -414,6 +418,7 @@ public enum TranslationProvider: String, CaseIterable, Identifiable {
     public var icon: String {
         switch self {
         case .system: return "bolt.horizontal.fill"
+        case .indexTranslate: return "play.rectangle.fill"
         case .google: return "globe.americas.fill"
         case .deepl: return "text.book.closed.fill"
         case .microsoft: return "square.grid.2x2.fill"
@@ -427,6 +432,7 @@ public enum TranslationProvider: String, CaseIterable, Identifiable {
     public var assetImageName: String? {
         switch self {
         case .system: return "Default"
+        case .indexTranslate: return "bilbil"
         case .google: return "google"
         case .deepl: return "deepl"
         case .microsoft: return "Microsoft"
@@ -440,6 +446,7 @@ public enum TranslationProvider: String, CaseIterable, Identifiable {
     public var accentColor: Color {
         switch self {
         case .system: return Color(red: 0.12, green: 0.53, blue: 0.90)
+        case .indexTranslate: return Color(red: 0.0, green: 0.63, blue: 0.84)
         case .google: return Color(red: 0.26, green: 0.52, blue: 0.96)
         case .deepl: return Color(red: 0.10, green: 0.35, blue: 0.60)
         case .microsoft: return Color(red: 0.0, green: 0.47, blue: 0.83)
@@ -452,7 +459,8 @@ public enum TranslationProvider: String, CaseIterable, Identifiable {
     
     public var requiresConfig: Bool {
         switch self {
-        case .system, .google: return false
+        case .system, .indexTranslate: return false
+        case .google: return true
         default: return true
         }
     }
@@ -462,8 +470,10 @@ public enum TranslationProvider: String, CaseIterable, Identifiable {
         switch self {
         case .system:
             return true
-        case .google:
+        case .indexTranslate:
             return true
+        case .google:
+            return GoogleConfig.shared.isConfigured
         case .deepl:
             return DeepLConfig.shared.isConfigured
         case .microsoft:

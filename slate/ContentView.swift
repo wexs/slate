@@ -19,7 +19,6 @@ struct ContentView: View {
     @State private var isSourceLangHovered: Bool = false
     @State private var isTargetLangHovered: Bool = false
     @State private var scrollContentHeight: CGFloat = 0
-    @State private var hoveredCollapseProvider: TranslationProvider? = nil
     
     private var maxContentHeight: CGFloat {
         if let screen = NSScreen.main {
@@ -302,7 +301,7 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 0) {
             let provider = service.currentProvider
             HStack(spacing: 10) {
-                ProviderIconView(provider: provider, size: 22)
+                ProviderIconView(provider: provider, size: 20)
                 Text(provider.title)
                     .font(.system(size: 14, weight: .medium))
                     .foregroundColor(secondaryTextColor)
@@ -612,45 +611,32 @@ struct ContentView: View {
     @ViewBuilder
     private var batchResultSection: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(TranslationProvider.allCases.filter { service.enabledProviders.contains($0) }) { provider in
+            let orderedProviders = service.orderedEnabledProviders
+            ForEach(orderedProviders) { provider in
                 let isCollapsed = service.collapsedProviders.contains(provider)
-                let isCollapseHovered = hoveredCollapseProvider == provider
                 VStack(alignment: .leading, spacing: 10) {
                     if service.enabledProviders.count > 1 {
-                        Button {
-                            service.setProviderCollapsed(provider, collapsed: !isCollapsed)
-                        } label: {
                         HStack(spacing: 10) {
                             ProviderIconView(provider: provider, size: 20)
                             Text(provider.title)
-                                .font(.system(size: 13, weight: .medium))
+                                .font(.system(size: 14, weight: .medium))
                                 .foregroundColor(secondaryTextColor)
                             Spacer()
-                            ZStack {
-                                if isCollapseHovered {
-                                    Circle()
-                                        .fill(isDark ? Color.white.opacity(0.20) : Color.black.opacity(0.10))
-                                    Circle()
-                                        .stroke(isDark ? Color.white.opacity(0.28) : Color.black.opacity(0.16), lineWidth: 0.75)
-                                }
-                                Image(systemName: isCollapsed ? "chevron.up" : "chevron.down")
-                                    .font(.system(size: 13, weight: .medium))
-                                    .foregroundColor(primaryTextColor)
+                            HoverCircleIconButton(
+                                symbolName: "chevron.down",
+                                fontSize: 13,
+                                size: 28,
+                                isDark: isDark,
+                                helpText: isCollapsed ? "展开翻译" : "收起翻译"
+                            ) {
+                                service.setProviderCollapsed(provider, collapsed: !isCollapsed)
                             }
-                            .frame(width: 28, height: 28)
-                            .contentShape(Circle())
-                            .onHover { hovering in
-                                withAnimation(.easeInOut(duration: 0.15)) {
-                                    hoveredCollapseProvider = hovering ? provider : nil
-                                }
-                            }
+                            .rotationEffect(.degrees(isCollapsed ? 180 : 0))
+                            .animation(.easeInOut(duration: 0.22), value: isCollapsed)
                         }
-                        .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
                     } else {
                         HStack(spacing: 10) {
-                            ProviderIconView(provider: provider, size: 22)
+                            ProviderIconView(provider: provider, size: 20)
                             Text(provider.title)
                                 .font(.system(size: 14, weight: .medium))
                                 .foregroundColor(secondaryTextColor)
@@ -697,7 +683,7 @@ struct ContentView: View {
                     }
                 }
                 .padding(.vertical, 12)
-                if provider != TranslationProvider.allCases.filter({ service.enabledProviders.contains($0) }).last {
+                if provider != orderedProviders.last {
                     dividerView
                 }
             }

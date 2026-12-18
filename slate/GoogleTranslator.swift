@@ -11,9 +11,8 @@ public final class GoogleConfig: ObservableObject {
         }
     }
     
-    // Google translation can run in free mode even without an API key, or use private Cloud API key if set
     public var isConfigured: Bool {
-        true
+        hasCustomKey
     }
     
     public var hasCustomKey: Bool {
@@ -60,60 +59,10 @@ public struct GoogleTranslator {
         guard !trimmed.isEmpty else { return "" }
         
         let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmedKey.isEmpty {
-            return try await translateWithCloudAPI(text: trimmed, sourceCode: sourceCode, targetCode: targetCode, apiKey: trimmedKey)
-        } else {
-            return try await translateWithFreeWeb(text: trimmed, sourceCode: sourceCode, targetCode: targetCode)
+        guard !trimmedKey.isEmpty else {
+            throw TranslationError.apiError("请先填写 Google Cloud Translation API Key")
         }
-    }
-    
-    private static func translateWithFreeWeb(
-        text: String,
-        sourceCode: String?,
-        targetCode: String
-    ) async throws -> String {
-        let sl = (sourceCode == nil || sourceCode == "auto") ? "auto" : sourceCode!
-        let tl = targetCode
-        
-        guard let encodedText = text.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
-              let url = URL(string: "https://translate.googleapis.com/translate_a/single?client=gtx&sl=\(sl)&tl=\(tl)&dt=t&q=\(encodedText)") else {
-            throw TranslationError.apiError("URL 编码错误")
-        }
-        
-        var request = URLRequest(url: url)
-        request.httpMethod = "GET"
-        request.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", forHTTPHeaderField: "User-Agent")
-        request.timeoutInterval = 10
-        
-        let (data, response): (Data, URLResponse)
-        do {
-            (data, response) = try await URLSession.shared.data(for: request)
-        } catch {
-            throw TranslationError.networkError(error)
-        }
-        
-        guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode == 200 else {
-            let code = (response as? HTTPURLResponse)?.statusCode ?? -1
-            throw TranslationError.apiError("HTTP 状态码: \(code)")
-        }
-        
-        guard let json = try? JSONSerialization.jsonObject(with: data) as? [Any],
-              let sentences = json.first as? [Any] else {
-            throw TranslationError.decodingError
-        }
-        
-        var fullTranslated = ""
-        for item in sentences {
-            if let tuple = item as? [Any], let part = tuple.first as? String {
-                fullTranslated += part
-            }
-        }
-        
-        guard !fullTranslated.isEmpty else {
-            throw TranslationError.emptyResult
-        }
-        
-        return fullTranslated
+        return try await translateWithCloudAPI(text: trimmed, sourceCode: sourceCode, targetCode: targetCode, apiKey: trimmedKey)
     }
     
     private static func translateWithCloudAPI(
@@ -122,7 +71,9 @@ public struct GoogleTranslator {
         targetCode: String,
         apiKey: String
     ) async throws -> String {
-        guard let url = URL(string: "https://translation.googleapis.com/language/translate/v2?key=\(apiKey)") else {
+        var components = URLComponents(string: "https://translation.googleapis.com/language/translate/v2")
+        components?.queryItems = [URLQueryItem(name: "key", value: apiKey)]
+        guard let url = components?.url else {
             throw TranslationError.apiError("Google Cloud API URL 异常")
         }
         

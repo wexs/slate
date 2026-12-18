@@ -1197,6 +1197,7 @@
       }
     },
     "badge_free_config" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -3136,49 +3137,49 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Google Cloud API Key (Optional)"
+            "value" : "Google Cloud API Key (Required)"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Google Cloud API Key (Opcional)"
+            "value" : "Google Cloud API Key (Obligatoria)"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Clé API Google Cloud (facultative)"
+            "value" : "Clé API Google Cloud (obligatoire)"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Google Cloud API Key（任意）"
+            "value" : "Google Cloud API キー（必須）"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Google Cloud API Key (선택)"
+            "value" : "Google Cloud API 키 (필수)"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Google Cloud API Key (необязательно)"
+            "value" : "Google Cloud API Key (обязательно)"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Google Cloud API Key (可选)"
+            "value" : "Google Cloud API Key（必填）"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Google Cloud API Key (可選)"
+            "value" : "Google Cloud API Key（必填）"
           }
         }
       }
@@ -3188,49 +3189,49 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "• Free Mode: Leave blank to use the free Google Web channel directly.\n• API Key Mode: Enter your Google Cloud Translation API Key for higher quotas and stability."
+            "value" : "An API key is required. Add a Google Cloud project with the Cloud Translation API enabled. Requests use the official Cloud Translation API. Usage may incur charges under your Google Cloud account."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "• Modo gratuito: Déjalo en blanco para usar el canal web de Google.\n• Modo clave API: Ingresa tu Google Cloud Translation API Key para cuotas mayores."
+            "value" : "Se requiere una clave API. Configura un proyecto de Google Cloud con Cloud Translation API habilitada. Las solicitudes usan la API oficial de Cloud Translation. El uso puede generar cargos en tu cuenta de Google Cloud."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "• Mode gratuit : laissez le champ vide pour utiliser directement le service Web gratuit de Google.\n• Mode avec clé API : saisissez votre clé Google Cloud Translation pour augmenter les quotas et la stabilité."
+            "value" : "Une clé API est requise. Configurez un projet Google Cloud avec l’API Cloud Translation activée. Les requêtes utilisent l’API officielle Cloud Translation. L’utilisation peut entraîner des frais sur votre compte Google Cloud."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "• キー不要モード：空白のままでGoogle無料Webチャンネルを素早く利用できます。\n• 専用キーモード：大規模な呼び出しには Google Cloud Translation API キーを入力してください。"
+            "value" : "API キーが必要です。Cloud Translation API を有効にした Google Cloud プロジェクトを設定してください。公式の Cloud Translation API を使用します。利用状況に応じて Google Cloud アカウントに料金が発生する場合があります。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "• 무료 모드: 비워두면 Google 무료 웹 번역 채널을 즉시 사용합니다.\n• 전용 키 모드: 대량 호출 또는 안정성을 위해 Google Cloud Translation API Key를 입력하세요."
+            "value" : "API 키가 필요합니다. Cloud Translation API를 사용 설정한 Google Cloud 프로젝트를 준비하세요. 공식 Cloud Translation API를 사용하며, 사용량에 따라 Google Cloud 계정에 요금이 발생할 수 있습니다."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "• Бесплатный режим: оставьте пустым для использования веб-канала Google.\n• Режим API-ключа: введите ключ Google Cloud Translation для больших объемов."
+            "value" : "Требуется API-ключ. Настройте проект Google Cloud с включённым Cloud Translation API. Запросы используют официальный Cloud Translation API. В зависимости от использования с вашего аккаунта Google Cloud может взиматься плата."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "• 免密钥模式：留空即可直接使用 Google 免费网页翻译通道，极速便捷。\n• 私有密钥模式：如需大规模调用或防止频控，可填入 Google Cloud Translation API Key。"
+            "value" : "必须填写 API Key，并在 Google Cloud 项目中启用 Cloud Translation API。翻译请求将通过 Google 官方 Cloud Translation API 发送，使用量可能产生 Google Cloud 费用。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "• 免金鑰模式：留空即可直接使用 Google 免費網頁翻譯通道，極速便捷。\n• 私有金鑰模式：如需大規模調用或防止頻控，可填入 Google Cloud Translation API Key。"
+            "value" : "必須填寫 API Key，並在 Google Cloud 專案中啟用 Cloud Translation API。翻譯請求會透過 Google 官方 Cloud Translation API 傳送，使用量可能產生 Google Cloud 費用。"
           }
         }
       }
@@ -3240,49 +3241,49 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Service Mode"
+            "value" : "Google Cloud Translation API"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Modo de servicio"
+            "value" : "Google Cloud Translation API"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mode de service"
+            "value" : "API Google Cloud Translation"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "サービスモード説明"
+            "value" : "Google Cloud Translation API"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "서비스 모드 안내"
+            "value" : "Google Cloud Translation API"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Режимы работы"
+            "value" : "Google Cloud Translation API"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "服务模式说明"
+            "value" : "Google Cloud Translation API"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "服務模式說明"
+            "value" : "Google Cloud Translation API"
           }
         }
       }
@@ -3292,49 +3293,49 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Leave blank, or enter AIzaSy..."
+            "value" : "Enter Google Cloud API Key"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dejar en blanco o ingresar AIzaSy..."
+            "value" : "Introduce la clave API de Google Cloud"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Laissez vide ou saisissez AIzaSy…"
+            "value" : "Saisissez la clé API Google Cloud"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "空白のまま、または AIzaSy... を入力"
+            "value" : "Google Cloud API キーを入力"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "비워두거나 AIzaSy... 입력"
+            "value" : "Google Cloud API 키 입력"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Оставьте пустым или введите AIzaSy..."
+            "value" : "Введите ключ API Google Cloud"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "可留空，或输入 AIzaSy..."
+            "value" : "请输入 Google Cloud API Key"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "可留空，或輸入 AIzaSy..."
+            "value" : "請輸入 Google Cloud API Key"
           }
         }
       }
@@ -3807,6 +3808,162 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "小魚 (Fish)"
+          }
+        }
+      }
+    },
+    "index_translate_form_desc" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uses Bilibili’s official OpenAI-compatible public API. No API key is required. Text is sent to Bilibili for translation; availability and usage limits are controlled by the official service."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa la API pública oficial de Bilibili, compatible con OpenAI. No requiere clave. El texto se envía a Bilibili para traducirlo; la disponibilidad y los límites dependen del servicio oficial."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utilise l’API publique officielle de Bilibili, compatible avec OpenAI. Aucune clé n’est requise. Le texte est envoyé à Bilibili pour traduction ; la disponibilité et les limites dépendent du service officiel."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilibili 公式の OpenAI 互換公開 API を使用します。API キーは不要です。翻訳のためテキストが Bilibili に送信され、提供状況や利用上限は公式サービスに従います。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilibili 공식 OpenAI 호환 공개 API를 사용하며 API 키가 필요하지 않습니다. 번역을 위해 텍스트가 Bilibili로 전송됩니다. 이용 가능 여부와 한도는 공식 서비스 정책을 따릅니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Используется официальный публичный API Bilibili, совместимый с OpenAI. Ключ не требуется. Текст отправляется в Bilibili для перевода; доступность и лимиты определяются официальным сервисом."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用 Bilibili 官方 OpenAI 兼容公网 API，无需 API Key。文本会发送至 Bilibili 进行翻译；服务可用性和使用限制以官方服务为准。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用 Bilibili 官方 OpenAI 相容公開 API，無需 API Key。文字會傳送至 Bilibili 進行翻譯；服務可用性和使用限制以官方服務為準。"
+          }
+        }
+      }
+    },
+    "index_translate_form_title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Index-Translate Free Public API"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API pública gratuita Index-Translate"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API publique gratuite Index-Translate"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Index-Translate 無料公開 API"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Index-Translate 무료 공개 API"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Бесплатный публичный API Index-Translate"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Index-Translate 免费公网 API"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Index-Translate 免費公開 API"
+          }
+        }
+      }
+    },
+    "index_translate_official_site" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Index-Translate website ↗"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir sitio de Index-Translate ↗"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir le site Index-Translate ↗"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Index-Translate 公式サイトを開く ↗"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Index-Translate 공식 사이트 열기 ↗"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть сайт Index-Translate ↗"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开 Index-Translate 官网 ↗"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "開啟 Index-Translate 官網 ↗"
           }
         }
       }
@@ -6786,54 +6943,159 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zero config · Global multilingual coverage"
+            "value" : "Google Cloud API Key required · Global multilingual coverage"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Listo para usar · Cobertura global multilingüe"
+            "value" : "Requiere clave API de Google Cloud · Cobertura global multilingüe"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sans configuration · Couverture multilingue mondiale"
+            "value" : "Clé API Google Cloud requise · Couverture multilingue mondiale"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "設定不要 · 世界中の多言語に対応"
+            "value" : "Google Cloud API キーが必要 · 多言語に対応"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "설정 없이 바로 사용 · 전 세계 다국어 지원"
+            "value" : "Google Cloud API 키 필요 · 전 세계 다국어 지원"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Без настроек · Огромный охват языков"
+            "value" : "Требуется ключ API Google Cloud · Поддержка множества языков"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "免配置即用 · 全球多语言覆盖"
+            "value" : "需填写 Google Cloud API Key · 全球多语言覆盖"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "免設定即用 · 全球多語言覆蓋"
+            "value" : "需填寫 Google Cloud API Key · 全球多語言支援"
+          }
+        }
+      }
+    },
+    "provider_index_translate" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilibili Index-Translate"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilibili Index-Translate"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilibili Index-Translate"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilibili Index-Translate"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilibili Index-Translate"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilibili Index-Translate"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "哔哩哔哩 Index-Translate"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "嗶哩嗶哩 Index-Translate"
+          }
+        }
+      }
+    },
+    "provider_index_translate_sub" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Free public API · No API key required"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API pública gratuita · No requiere clave"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API publique gratuite · Sans clé API"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無料公開 API · API キー不要"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "무료 공개 API · API 키 불필요"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Бесплатный публичный API · Ключ не нужен"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "官方免费公网 API · 无需 API Key"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "官方免費公開 API · 無需 API Key"
           }
         }
       }
     },
     "provider_list_title" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -7297,6 +7559,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Google"
+          }
+        }
+      }
+    },
+    "provider_short_index_translate" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Index-Translate"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Index-Translate"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Index-Translate"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Index-Translate"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Index-Translate"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Index-Translate"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Index-Translate"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Index-Translate"
           }
         }
       }
@@ -8346,6 +8660,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "服務狀態："
+          }
+        }
+      }
+    },
+    "reorder_translation_service" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag to reorder translation services"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrastra para reordenar los servicios de traducción"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Faites glisser pour réorganiser les services de traduction"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ドラッグして翻訳サービスの順序を変更"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "드래그하여 번역 서비스 순서 변경"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перетащите, чтобы изменить порядок служб перевода"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按住拖动以调整翻译服务顺序"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按住拖曳以調整翻譯服務順序"
           }
         }
       }
@@ -9502,6 +9868,7 @@
       }
     },
     "speech_list_title" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -12882,12 +13249,6 @@
 
     },
     "前往 GitHub Releases 页面" : {
-
-    },
-    "勾选多个服务以同时翻译" : {
-
-    },
-    "启用此服务进行批量翻译" : {
 
     },
     "在 GitHub 中查看" : {

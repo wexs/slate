@@ -99,6 +99,9 @@ public final class SpeechManager: NSObject, ObservableObject, AVSpeechSynthesize
             UserDefaults.standard.set(currentProvider.rawValue, forKey: "app_speech_provider")
         }
     }
+    @Published public var visibleProviders: Set<SpeechProvider> = [.system, .microsoft] {
+        didSet { UserDefaults.standard.set(visibleProviders.map(\.rawValue), forKey: "app_visible_speech_providers") }
+    }
     
     /// Speech playback rate multiplier (0.5x to 2.0x, default 1.0x)
     @Published public var speechRate: Double {
@@ -134,6 +137,12 @@ public final class SpeechManager: NSObject, ObservableObject, AVSpeechSynthesize
     override private init() {
         let savedProvider = UserDefaults.standard.string(forKey: "app_speech_provider") ?? "system"
         self.currentProvider = SpeechProvider(rawValue: savedProvider) ?? .system
+        if let savedVisibleProviders = UserDefaults.standard.stringArray(forKey: "app_visible_speech_providers") {
+            let restoredVisibleProviders = Set(savedVisibleProviders.compactMap(SpeechProvider.init(rawValue:)))
+            self.visibleProviders = restoredVisibleProviders.isEmpty ? [.system, .microsoft] : restoredVisibleProviders
+        } else {
+            self.visibleProviders = [.system, .microsoft]
+        }
         
         let savedRate = UserDefaults.standard.double(forKey: "app_speech_rate")
         self.speechRate = savedRate > 0.1 ? savedRate : 1.0

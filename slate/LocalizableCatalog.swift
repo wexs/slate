@@ -23,8 +23,28 @@ public enum LocalizableCatalog {
         return [:]
     }()
 
+    private static let indexTranslateFallback: [String: [String: String]] = [
+        "provider_index_translate": ["en": "Bilibili Index-Translate", "zh-Hans": "哔哩哔哩 Index-Translate", "zh-Hant": "嗶哩嗶哩 Index-Translate", "ja": "Bilibili Index-Translate", "ko": "Bilibili Index-Translate", "fr": "Bilibili Index-Translate", "es": "Bilibili Index-Translate", "ru": "Bilibili Index-Translate"],
+        "provider_short_index_translate": ["en": "Index-Translate", "zh-Hans": "Index-Translate", "zh-Hant": "Index-Translate", "ja": "Index-Translate", "ko": "Index-Translate", "fr": "Index-Translate", "es": "Index-Translate", "ru": "Index-Translate"],
+        "provider_index_translate_sub": ["en": "Free public API · No API key required", "zh-Hans": "官方免费公网 API · 无需 API Key", "zh-Hant": "官方免費公開 API · 無需 API Key", "ja": "無料公開 API · API キー不要", "ko": "무료 공개 API · API 키 불필요", "fr": "API publique gratuite · Sans clé API", "es": "API pública gratuita · No requiere clave", "ru": "Бесплатный публичный API · Ключ не нужен"],
+        "index_translate_form_title": ["en": "Index-Translate Free Public API", "zh-Hans": "Index-Translate 免费公网 API", "zh-Hant": "Index-Translate 免費公開 API", "ja": "Index-Translate 無料公開 API", "ko": "Index-Translate 무료 공개 API", "fr": "API publique gratuite Index-Translate", "es": "API pública gratuita Index-Translate", "ru": "Бесплатный публичный API Index-Translate"],
+        "index_translate_form_desc": ["en": "Uses Bilibili’s official OpenAI-compatible public API. No API key is required. Text is sent to Bilibili for translation; availability and usage limits are controlled by the official service.", "zh-Hans": "使用 Bilibili 官方 OpenAI 兼容公网 API，无需 API Key。文本会发送至 Bilibili 进行翻译；服务可用性和使用限制以官方服务为准。", "zh-Hant": "使用 Bilibili 官方 OpenAI 相容公開 API，無需 API Key。文字會傳送至 Bilibili 進行翻譯；服務可用性和使用限制以官方服務為準。", "ja": "Bilibili 公式の OpenAI 互換公開 API を使用します。API キーは不要です。翻訳のためテキストが Bilibili に送信され、提供状況や利用上限は公式サービスに従います。", "ko": "Bilibili 공식 OpenAI 호환 공개 API를 사용하며 API 키가 필요하지 않습니다. 번역을 위해 텍스트가 Bilibili로 전송됩니다. 이용 가능 여부와 한도는 공식 서비스 정책을 따릅니다.", "fr": "Utilise l’API publique officielle de Bilibili, compatible avec OpenAI. Aucune clé n’est requise. Le texte est envoyé à Bilibili pour traduction ; la disponibilité et les limites dépendent du service officiel.", "es": "Usa la API pública oficial de Bilibili, compatible con OpenAI. No requiere clave. El texto se envía a Bilibili para traducirlo; la disponibilidad y los límites dependen del servicio oficial.", "ru": "Используется официальный публичный API Bilibili, совместимый с OpenAI. Ключ не требуется. Текст отправляется в Bilibili для перевода; доступность и лимиты определяются официальным сервисом."],
+        "index_translate_official_site": ["en": "Open Index-Translate website ↗", "zh-Hans": "打开 Index-Translate 官网 ↗", "zh-Hant": "開啟 Index-Translate 官網 ↗", "ja": "Index-Translate 公式サイトを開く ↗", "ko": "Index-Translate 공식 사이트 열기 ↗", "fr": "Ouvrir le site Index-Translate ↗", "es": "Abrir sitio de Index-Translate ↗", "ru": "Открыть сайт Index-Translate ↗"]
+    ]
+
+    private static let reorderTranslationServiceFallback: [String: String] = [
+        "en": "Drag to reorder translation services",
+        "es": "Arrastra para reordenar los servicios de traducción",
+        "fr": "Faites glisser pour réorganiser les services de traduction",
+        "ja": "ドラッグして翻訳サービスの順序を変更",
+        "ko": "드래그하여 번역 서비스 순서 변경",
+        "ru": "Перетащите, чтобы изменить порядок служб перевода",
+        "zh-Hans": "按住拖动以调整翻译服务顺序",
+        "zh-Hant": "按住拖曳以調整翻譯服務順序"
+    ]
+
     public static func string(for key: String, language: String) -> String? {
-        translations[language]?[key]
+        translations[language]?[key] ?? indexTranslateFallback[key]?[language] ?? (key == "reorder_translation_service" ? reorderTranslationServiceFallback[language] : nil)
     }
     
     private static func parseXCStrings(data: Data) -> [String: [String: String]]? {

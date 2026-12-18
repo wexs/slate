@@ -96,28 +96,10 @@ public final class MenuBarManager: NSObject, ObservableObject {
         
         menu.addItem(NSMenuItem.separator())
         
-        // 2. 可切换的翻译选项
-        let service = TranslationService.shared
-        
-        // 翻译服务
-        let providerMenuTitle = "\(loc("tab_translation")) (\(service.currentProvider.shortName))"
-        let providerMenuItem = NSMenuItem(title: providerMenuTitle, action: nil, keyEquivalent: "")
-        let providerSubmenu = NSMenu()
-        for provider in TranslationProvider.allCases.filter({ $0.isConfigured }) {
-            let item = NSMenuItem(title: provider.title, action: #selector(switchProviderAction(_:)), keyEquivalent: "")
-            item.representedObject = provider
-            item.target = self
-            if service.currentProvider == provider {
-                item.state = .on
-            }
-            providerSubmenu.addItem(item)
-        }
-        providerSubmenu.addItem(NSMenuItem.separator())
+        // 2. Open translation service settings (providers are selected there)
         let configServicesItem = NSMenuItem(title: loc("config_services"), action: #selector(openTranslationSettings), keyEquivalent: "")
         configServicesItem.target = self
-        providerSubmenu.addItem(configServicesItem)
-        providerMenuItem.submenu = providerSubmenu
-        menu.addItem(providerMenuItem)
+        menu.addItem(configServicesItem)
         
         menu.addItem(NSMenuItem.separator())
         
@@ -169,12 +151,6 @@ public final class MenuBarManager: NSObject, ObservableObject {
         statusItem?.menu = menu
         button.performClick(nil)
         statusItem?.menu = nil // Keep custom menu presentation limited to this click.
-    }
-    
-    @objc private func switchProviderAction(_ sender: NSMenuItem) {
-        if let provider = sender.representedObject as? TranslationProvider {
-            TranslationService.shared.setProvider(provider)
-        }
     }
     
     @objc private func togglePinAction() {

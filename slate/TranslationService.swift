@@ -78,10 +78,30 @@ final class TranslationService: ObservableObject {
             if cancelledProviderTask { isTranslating = !translatingProviders.isEmpty }
         }
     }
+    @Published var visibleProviders: Set<TranslationProvider> = Set(TranslationProvider.allCases.filter {
+        ![.papago, .baidu, .alibaba].contains($0)
+    }) {
+        didSet { UserDefaults.standard.set(visibleProviders.map(\.rawValue), forKey: "app_visible_translation_providers") }
+    }
+    @Published private(set) var providerOrder: [TranslationProvider] = TranslationProvider.allCases {
+        didSet { UserDefaults.standard.set(providerOrder.map(\.rawValue), forKey: "app_translation_provider_order") }
+    }
     @Published var providerResults: [TranslationProvider: String] = [:]
     @Published var providerErrors: [TranslationProvider: String] = [:]
     @Published var translatingProviders: Set<TranslationProvider> = []
     @Published var collapsedProviders: Set<TranslationProvider> = []
+
+    var orderedVisibleProviders: [TranslationProvider] {
+        orderedProviders.filter { visibleProviders.contains($0) }
+    }
+
+    var orderedEnabledProviders: [TranslationProvider] {
+        orderedProviders.filter { enabledProviders.contains($0) }
+    }
+
+    private var orderedProviders: [TranslationProvider] {
+        providerOrder + TranslationProvider.allCases.filter { !providerOrder.contains($0) }
+    }
     
     var hasContent: Bool {
         return !inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
@@ -162,12 +182,13 @@ final class TranslationService: ObservableObject {
         didSet {
             UserDefaults.standard.set(currentProvider.rawValue, forKey: "app_translation_provider")
             let trimmed = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty && (hasSubmitted || !translatedText.isEmpty) {
+            if shouldTranslateOnProviderChange && !trimmed.isEmpty && (hasSubmitted || !translatedText.isEmpty) {
                 submitTranslation()
             }
         }
     }
     
+    private var shouldTranslateOnProviderChange = true
     private var translationTask: Task<Void, Never>?
     private var providerTranslationTasks: [TranslationProvider: Task<Void, Never>] = [:]
     private var attemptedProviders: Set<TranslationProvider> = []
@@ -176,9 +197,37 @@ final class TranslationService: ObservableObject {
     
     init() {
         let savedProvider = UserDefaults.standard.string(forKey: "app_translation_provider") ?? "system"
-        self.currentProvider = TranslationProvider(rawValue: savedProvider) ?? .system
+        let restoredCurrentProvider = TranslationProvider(rawValue: savedProvider) ?? .system
+        self.currentProvider = restoredCurrentProvider.requiresConfig && !restoredCurrentProvider.isConfigured ? .system : restoredCurrentProvider
+        if restoredCurrentProvider.requiresConfig && !restoredCurrentProvider.isConfigured {
+            UserDefaults.standard.set(TranslationProvider.system.rawValue, forKey: "app_translation_provider")
+        }
         let savedProviders = UserDefaults.standard.stringArray(forKey: "app_enabled_translation_providers") ?? []
-        self.enabledProviders = Set(savedProviders.compactMap(TranslationProvider.init(rawValue:)))
+        let restoredEnabledProviders = Set(savedProviders.compactMap(TranslationProvider.init(rawValue:)))
+            .filter { !$0.requiresConfig || $0.isConfigured }
+        self.enabledProviders = restoredEnabledProviders
+        if restoredEnabledProviders.count != savedProviders.compactMap(TranslationProvider.init(rawValue:)).count {
+            UserDefaults.standard.set(restoredEnabledProviders.map(\.rawValue), forKey: "app_enabled_translation_providers")
+        }
+        if let savedVisibleProviders = UserDefaults.standard.stringArray(forKey: "app_visible_translation_providers") {
+            let restoredVisibleProviders = Set(savedVisibleProviders.compactMap(TranslationProvider.init(rawValue:)))
+            self.visibleProviders = restoredVisibleProviders.isEmpty
+                ? Set(TranslationProvider.allCases.filter { ![.papago, .baidu, .alibaba].contains($0) })
+                : restoredVisibleProviders
+        } else {
+            self.visibleProviders = Set(TranslationProvider.allCases.filter { ![.papago, .baidu, .alibaba].contains($0) })
+        }
+        let savedOrder = UserDefaults.standard.stringArray(forKey: "app_translation_provider_order") ?? []
+        let restoredOrder = savedOrder.compactMap(TranslationProvider.init(rawValue:))
+        var uniqueOrder = restoredOrder.reduce(into: [TranslationProvider]()) { result, provider in
+            if !result.contains(provider) { result.append(provider) }
+        }
+        let missingProviders = TranslationProvider.allCases.filter { !uniqueOrder.contains($0) }
+        uniqueOrder.append(contentsOf: missingProviders)
+        self.providerOrder = uniqueOrder
+        if uniqueOrder.map(\.rawValue) != savedOrder {
+            UserDefaults.standard.set(uniqueOrder.map(\.rawValue), forKey: "app_translation_provider_order")
+        }
         
         let primaryId = UserDefaults.standard.string(forKey: "app_primary_language") ?? "zh-Hans"
         let primary = AppLanguage.concreteTargetLanguages.first(where: { $0.id == primaryId }) ?? .simplifiedChinese
@@ -192,9 +241,15 @@ final class TranslationService: ObservableObject {
         self.targetLanguage = .autoSelect
     }
     
-    func setProvider(_ provider: TranslationProvider) {
+    func setProvider(_ provider: TranslationProvider, retranslate: Bool = true) {
         guard provider != currentProvider else { return }
+        if !retranslate {
+            shouldTranslateOnProviderChange = false
+            translationTask?.cancel()
+            isTranslating = false
+        }
         currentProvider = provider
+        shouldTranslateOnProviderChange = true
     }
     
     public func invalidateActiveSession() {
@@ -347,8 +402,8 @@ final class TranslationService: ObservableObject {
         providerErrors = [:]
         batchSubmissionID = UUID()
         usageRecordedSubmissionID = nil
-        let providers = TranslationProvider.allCases.filter {
-            enabledProviders.contains($0) && (enabledProviders.count == 1 || !collapsedProviders.contains($0))
+        let providers = orderedEnabledProviders.filter {
+            enabledProviders.count == 1 || !collapsedProviders.contains($0)
         }
         attemptedProviders = Set(providers)
         translatingProviders = Set(providers)
@@ -395,6 +450,16 @@ final class TranslationService: ObservableObject {
         )
     }
 
+    func moveProvider(_ provider: TranslationProvider, to target: TranslationProvider) {
+        guard provider != target else { return }
+        var order = orderedProviders
+        guard let sourceIndex = order.firstIndex(of: provider),
+              let targetIndex = order.firstIndex(of: target) else { return }
+        order.remove(at: sourceIndex)
+        order.insert(provider, at: min(targetIndex, order.count))
+        providerOrder = order
+    }
+
     private func startProviderTranslation(
         _ provider: TranslationProvider,
         text: String,
@@ -437,6 +502,7 @@ final class TranslationService: ObservableObject {
         }
         switch provider {
         case .system: return try await BuiltinOnlineTranslator.translate(text: text, source: source, target: target)
+        case .indexTranslate: return try await IndexTranslateTranslator.translate(text: text, source: source, target: target)
         case .google:
             let pair = resolveGoogleLanguagePair(for: text)
             return try await GoogleTranslator.translate(text: text, sourceCode: pair.source, targetCode: pair.target, apiKey: GoogleConfig.shared.apiKey)
@@ -479,6 +545,12 @@ final class TranslationService: ObservableObject {
                 switch provider {
                 case .system:
                     result = try await BuiltinOnlineTranslator.translate(
+                        text: text,
+                        source: self.effectiveSourceLanguage,
+                        target: self.effectiveTargetLanguage
+                    )
+                case .indexTranslate:
+                    result = try await IndexTranslateTranslator.translate(
                         text: text,
                         source: self.effectiveSourceLanguage,
                         target: self.effectiveTargetLanguage

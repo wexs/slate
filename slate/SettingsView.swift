@@ -2,6 +2,7 @@ import SwiftUI
 import AppKit
 import AVFoundation
 import Combine
+import UniformTypeIdentifiers
 
 public enum SettingsTab: String, CaseIterable, Identifiable {
     case general = "general"
@@ -65,6 +66,7 @@ public struct SettingsView: View {
     
     // Master-Detail Translation Selection State
     @State private var selectedProviderForEdit: TranslationProvider = .system
+    @State private var draggingTranslationProvider: TranslationProvider? = nil
     
     // Master-Detail Speech Selection State
     @State private var selectedSpeechProviderForEdit: SpeechProvider = .system
@@ -108,6 +110,9 @@ public struct SettingsView: View {
     @State private var testSuccess: Bool? = nil
     @State private var testMessage: String = ""
     @State private var showSavedAlert: Bool = false
+    @State private var providerToggleToastMessage: String? = nil
+    @State private var providerToggleToastTask: Task<Void, Never>? = nil
+    @State private var showProviderAddPopover: Bool = false
     
     // Google Speech Config & State
     @ObservedObject private var googleSpeechConfig = GoogleSpeechConfig.shared
@@ -190,13 +195,42 @@ public struct SettingsView: View {
         .frame(width: 780, height: 550)
         .environment(\.locale, Locale(identifier: locManager.currentResolvedLanguage))
         .background(Color(NSColor.windowBackgroundColor))
+        .overlay(alignment: .bottom) {
+            if let message = providerToggleToastMessage {
+                Label(message, systemImage: "exclamationmark.triangle.fill")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(Color(red: 0.30, green: 0.22, blue: 0.04))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 9)
+                    .background(Color(red: 1.0, green: 0.82, blue: 0.28), in: Capsule())
+                    .shadow(color: .black.opacity(0.18), radius: 12, y: 4)
+                    .padding(.bottom, 42)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .zIndex(20)
+            }
+        }
         .sheet(item: $voiceSheetItem) { provider in
             VoiceSettingsSheetView(provider: provider)
         }
         .onAppear {
+            if !translationService.visibleProviders.contains(selectedProviderForEdit),
+               let firstVisible = TranslationProvider.allCases.first(where: { translationService.visibleProviders.contains($0) }) {
+                selectedProviderForEdit = firstVisible
+            }
+            if !speechManager.visibleProviders.contains(selectedSpeechProviderForEdit),
+               let firstVisible = SpeechProvider.allCases.first(where: { speechManager.visibleProviders.contains($0) }) {
+                selectedSpeechProviderForEdit = firstVisible
+            }
+            if !speechManager.visibleProviders.contains(speechManager.currentProvider),
+               let firstConfigured = SpeechProvider.allCases.first(where: {
+                   speechManager.visibleProviders.contains($0) && $0.isConfigured
+               }) {
+                speechManager.setProvider(firstConfigured)
+            }
             // Ensure translationService reflects the stored default provider if needed
             if let savedTrans = UserDefaults.standard.string(forKey: "app_translation_provider"),
                let p = TranslationProvider(rawValue: savedTrans),
+               (!p.requiresConfig || p.isConfigured),
                p != translationService.currentProvider {
                 translationService.setProvider(p)
             }
@@ -715,93 +749,120 @@ public struct SettingsView: View {
     private var translationMasterDetailSection: some View {
         HStack(spacing: 16) {
             // 左侧服务商列表 (Master)
-            VStack(alignment: .leading, spacing: 6) {
-                Text(loc("provider_list_title"))
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(.secondary)
-                    .padding(.horizontal, 8)
-                    .padding(.top, 4)
-                Text("勾选多个服务以同时翻译")
-                    .font(.system(size: 10))
-                    .foregroundColor(.secondary)
-                    .padding(.horizontal, 8)
-                
+            VStack(spacing: 12) {
                 ScrollView {
-                    VStack(spacing: 3) {
-                        ForEach(TranslationProvider.allCases) { provider in
+                    VStack(spacing: 4) {
+                        ForEach(translationService.orderedVisibleProviders) { provider in
                             let isSelectedForEdit = selectedProviderForEdit == provider
-                            let isDefault = translationService.currentProvider == provider
-                            HStack(spacing: 2) {
-                              Button {
-                                  selectedProviderForEdit = provider
-                                  testSuccess = nil
-                                  testMessage = ""
-                              } label: {
-                                HStack(spacing: 9) {
-                                    // 品牌小图标（无底色，无多余边距，25%圆角完整显示）
-                                    ProviderIconView(provider: provider, size: 24, isSelected: isSelectedForEdit)
-                                    
-                                    // 标题
-                                    Text(provider.title)
-                                        .font(.system(size: 13, weight: isSelectedForEdit ? .semibold : .medium))
-                                        .foregroundColor(isSelectedForEdit ? .white : .primary)
-                                        .lineLimit(1)
-                                    
-                                    Spacer(minLength: 4)
-                                    
-                                    // 状态/默认标记
-                                    if isDefault {
-                                        Image(systemName: "checkmark.circle.fill")
-                                            .font(.system(size: 12, weight: .semibold))
-                                            .foregroundColor(isSelectedForEdit ? .white : .green)
-                                    } else if !provider.requiresConfig {
-                                        Text(loc("badge_free_config"))
-                                            .font(.system(size: 9))
-                                            .foregroundColor(isSelectedForEdit ? .white.opacity(0.85) : .secondary)
-                                    } else if !provider.isConfigured {
-                                        Circle()
-                                            .fill(isSelectedForEdit ? Color.white.opacity(0.7) : Color.orange)
-                                            .frame(width: 5, height: 5)
+                            HStack(spacing: 10) {
+                                Button {
+                                    selectedProviderForEdit = provider
+                                    testSuccess = nil
+                                    testMessage = ""
+                                } label: {
+                                    HStack(spacing: 10) {
+                                        ProviderIconView(provider: provider, size: 28, isSelected: isSelectedForEdit)
+                                        Text(provider.title)
+                                            .font(.system(size: 14, weight: isSelectedForEdit ? .semibold : .medium))
+                                            .foregroundColor(isSelectedForEdit ? .white : .primary)
+                                            .lineLimit(1)
+                                        Spacer(minLength: 0)
                                     }
+                                    .contentShape(Rectangle())
                                 }
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 7)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                        .fill(isSelectedForEdit ? Color.accentColor : Color.clear)
-                                )
-                                .contentShape(Rectangle())
-                              }
-                              .buttonStyle(.plain)
-                              Button {
-                                  if translationService.enabledProviders.contains(provider) {
-                                      translationService.enabledProviders.remove(provider)
-                                  } else {
-                                      translationService.enabledProviders.insert(provider)
-                                  }
-                              } label: {
-                                  Image(systemName: translationService.enabledProviders.contains(provider) ? "checkmark.circle.fill" : "circle")
-                                      .font(.system(size: 14))
-                                      .foregroundColor(translationService.enabledProviders.contains(provider) ? .accentColor : .secondary.opacity(0.55))
-                                      .frame(width: 24, height: 30)
-                              }
-                              .buttonStyle(.plain)
-                              .help("启用此服务进行批量翻译")
+                                .buttonStyle(.plain)
+
+                                Toggle("", isOn: providerEnabledBinding(for: provider))
+                                    .labelsHidden()
+                                    .toggleStyle(.switch)
+                                    .controlSize(.small)
+                                    .fixedSize()
                             }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 10)
+                            .background(
+                                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    .fill(isSelectedForEdit ? Color.white.opacity(isDark ? 0.14 : 0.10) : Color.clear)
+                            )
+                            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .onDrag {
+                                draggingTranslationProvider = provider
+                                return NSItemProvider(object: provider.rawValue as NSString)
+                            }
+                            .help(loc("reorder_translation_service"))
+                            .onDrop(
+                                of: [.text],
+                                delegate: TranslationSettingsProviderDropDelegate(
+                                    targetProvider: provider,
+                                    draggedProvider: $draggingTranslationProvider,
+                                    service: translationService
+                                )
+                            )
                         }
                     }
+                    .padding(8)
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .fill(Color(NSColor.controlBackgroundColor).opacity(0.5))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .stroke(Color.gray.opacity(0.16), lineWidth: 1)
+                )
+
+                HStack(spacing: 10) {
+                    Button {
+                        showProviderAddPopover = true
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.system(size: 14, weight: .medium))
+                            .frame(width: 112, height: 32)
+                            .background(Capsule().fill(Color.white.opacity(isDark ? 0.10 : 0.07)))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(translationService.visibleProviders.count == TranslationProvider.allCases.count)
+                    .popover(isPresented: $showProviderAddPopover, arrowEdge: .top) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            ForEach(TranslationProvider.allCases.filter { !translationService.visibleProviders.contains($0) }) { provider in
+                                Button {
+                                    translationService.visibleProviders.insert(provider)
+                                    selectedProviderForEdit = provider
+                                    showProviderAddPopover = false
+                                } label: {
+                                    HStack(spacing: 9) {
+                                        ProviderIconView(provider: provider, size: 22)
+                                        Text(provider.title)
+                                            .font(.system(size: 13, weight: .medium))
+                                        Spacer()
+                                    }
+                                    .contentShape(Rectangle())
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 6)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(8)
+                        .frame(width: 200)
+                    }
+
+                    Button(action: removeSelectedVisibleProvider) {
+                        Image(systemName: "minus")
+                            .font(.system(size: 14, weight: .medium))
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(Capsule().fill(Color.white.opacity(isDark ? 0.10 : 0.07)))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(translationService.visibleProviders.count <= 1)
+                    .frame(width: 112, height: 32)
+                }
+                .padding(.horizontal, 8)
+                .padding(.bottom, 4)
             }
-            .padding(8)
-            .frame(width: 200)
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(Color(NSColor.controlBackgroundColor).opacity(0.5))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .stroke(Color.gray.opacity(0.16), lineWidth: 1)
-            )
+            .frame(width: 250)
+            .frame(maxHeight: .infinity)
             
             // 右侧详情编辑区 (Detail Editor)
             VStack(alignment: .leading, spacing: 0) {
@@ -906,6 +967,8 @@ public struct SettingsView: View {
             switch provider {
             case .system:
                 systemDetailForm
+            case .indexTranslate:
+                indexTranslateDetailForm
             case .google:
                 googleDetailForm
             case .deepl:
@@ -939,7 +1002,7 @@ public struct SettingsView: View {
                 }
                 .disabled(isTesting)
                 
-                if provider != .system {
+                if provider.requiresConfig {
                     Button(loc("btn_save_config")) {
                         saveCurrentProvider(provider)
                     }
@@ -955,7 +1018,7 @@ public struct SettingsView: View {
                 
                 Spacer()
                 
-                if provider != .system {
+                if provider.requiresConfig {
                     Button(loc("btn_get_key_website")) {
                         openPortalForProvider(provider)
                     }
@@ -1003,6 +1066,22 @@ public struct SettingsView: View {
                     .foregroundColor(.secondary)
             }
             .padding(.top, 4)
+        }
+    }
+
+    @ViewBuilder
+    private var indexTranslateDetailForm: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label(loc("index_translate_form_title"), systemImage: "globe.asia.australia.fill")
+                .font(.system(size: 13, weight: .semibold))
+            Text(loc("index_translate_form_desc"))
+                .font(.system(size: 12))
+                .foregroundColor(.secondary)
+                .lineSpacing(3)
+            Link(destination: URL(string: "https://index-translate.bilibili.com/site/home.html")!) {
+                Label(loc("index_translate_official_site"), systemImage: "arrow.up.right")
+                    .font(.system(size: 12))
+            }
         }
     }
     
@@ -1423,74 +1502,107 @@ public struct SettingsView: View {
     private var speechMasterDetailSection: some View {
         HStack(spacing: 16) {
             // 左侧语音引擎列表 (Master)
-            VStack(alignment: .leading, spacing: 6) {
-                Text(loc("speech_list_title"))
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(.secondary)
-                    .padding(.horizontal, 8)
-                    .padding(.top, 4)
-                
+            VStack(spacing: 12) {
                 ScrollView {
-                    VStack(spacing: 3) {
-                        ForEach(SpeechProvider.allCases) { provider in
+                    VStack(spacing: 4) {
+                        ForEach(SpeechProvider.allCases.filter { speechManager.visibleProviders.contains($0) }) { provider in
                             let isSelectedForEdit = selectedSpeechProviderForEdit == provider
-                            let isDefault = speechManager.currentProvider == provider
-                            
-                            Button {
-                                selectedSpeechProviderForEdit = provider
-                                msTestSuccess = nil
-                                msTestMessage = ""
-                            } label: {
-                                HStack(spacing: 9) {
-                                    // 品牌小图标（无底色，无多余边距，25%圆角完整显示）
-                                    SpeechProviderIconView(provider: provider, size: 24, isSelected: isSelectedForEdit)
-                                    
-                                    // 标题
-                                    Text(provider.title)
-                                        .font(.system(size: 13, weight: isSelectedForEdit ? .semibold : .medium))
-                                        .foregroundColor(isSelectedForEdit ? .white : .primary)
-                                        .lineLimit(1)
-                                    
-                                    Spacer(minLength: 4)
-                                    
-                                    // 状态/默认标记
-                                    if isDefault {
-                                        Image(systemName: "checkmark.circle.fill")
-                                            .font(.system(size: 12, weight: .semibold))
-                                            .foregroundColor(isSelectedForEdit ? .white : .green)
-                                    } else if !provider.requiresConfig {
-                                        Text(loc("badge_free_config"))
-                                            .font(.system(size: 9))
-                                            .foregroundColor(isSelectedForEdit ? .white.opacity(0.85) : .secondary)
-                                    } else if !provider.isConfigured {
-                                        Circle()
-                                            .fill(isSelectedForEdit ? Color.white.opacity(0.7) : Color.orange)
-                                            .frame(width: 5, height: 5)
+                            HStack(spacing: 10) {
+                                Button {
+                                    selectedSpeechProviderForEdit = provider
+                                    msTestSuccess = nil
+                                    msTestMessage = ""
+                                } label: {
+                                    HStack(spacing: 10) {
+                                        SpeechProviderIconView(provider: provider, size: 28, isSelected: isSelectedForEdit)
+                                        Text(provider.title)
+                                            .font(.system(size: 14, weight: isSelectedForEdit ? .semibold : .medium))
+                                            .foregroundColor(isSelectedForEdit ? .white : .primary)
+                                            .lineLimit(1)
+                                        Spacer(minLength: 0)
                                     }
+                                    .contentShape(Rectangle())
                                 }
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 7)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                        .fill(isSelectedForEdit ? Color.accentColor : Color.clear)
-                                )
-                                .contentShape(Rectangle())
+                                .buttonStyle(.plain)
+
+                                Toggle("", isOn: speechProviderEnabledBinding(for: provider))
+                                    .labelsHidden()
+                                    .toggleStyle(.switch)
+                                    .controlSize(.small)
+                                    .fixedSize()
                             }
-                            .buttonStyle(.plain)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 10)
+                            .background(
+                                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    .fill(isSelectedForEdit ? Color.white.opacity(isDark ? 0.14 : 0.10) : Color.clear)
+                            )
+                            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                         }
                     }
+                    .padding(8)
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .fill(Color(NSColor.controlBackgroundColor).opacity(0.5))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .stroke(Color.gray.opacity(0.16), lineWidth: 1)
+                )
+
+                HStack(spacing: 10) {
+                    Button {
+                        showProviderAddPopover = true
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.system(size: 14, weight: .medium))
+                            .frame(width: 112, height: 32)
+                            .background(Capsule().fill(Color.white.opacity(isDark ? 0.10 : 0.07)))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(speechManager.visibleProviders.count == SpeechProvider.allCases.count)
+                    .popover(isPresented: $showProviderAddPopover, arrowEdge: .top) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            ForEach(SpeechProvider.allCases.filter { !speechManager.visibleProviders.contains($0) }) { provider in
+                                Button {
+                                    speechManager.visibleProviders.insert(provider)
+                                    selectedSpeechProviderForEdit = provider
+                                    showProviderAddPopover = false
+                                } label: {
+                                    HStack(spacing: 9) {
+                                        SpeechProviderIconView(provider: provider, size: 22)
+                                        Text(provider.title)
+                                            .font(.system(size: 13, weight: .medium))
+                                        Spacer()
+                                    }
+                                    .contentShape(Rectangle())
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 6)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(8)
+                        .frame(width: 200)
+                    }
+
+                    Button(action: removeSelectedVisibleSpeechProvider) {
+                        Image(systemName: "minus")
+                            .font(.system(size: 14, weight: .medium))
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(Capsule().fill(Color.white.opacity(isDark ? 0.10 : 0.07)))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(speechManager.visibleProviders.count <= 1)
+                    .frame(width: 112, height: 32)
+                }
+                .padding(.horizontal, 8)
+                .padding(.bottom, 4)
             }
-            .padding(8)
-            .frame(width: 200)
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(Color(NSColor.controlBackgroundColor).opacity(0.5))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .stroke(Color.gray.opacity(0.16), lineWidth: 1)
-            )
+            .frame(width: 250)
+            .frame(maxHeight: .infinity)
             
             // 右侧详情编辑区 (Detail Editor)
             VStack(alignment: .leading, spacing: 0) {
@@ -2241,6 +2353,106 @@ public struct SettingsView: View {
         )
     }
     
+    private func providerEnabledBinding(for provider: TranslationProvider) -> Binding<Bool> {
+        Binding(
+            get: { translationService.enabledProviders.contains(provider) },
+            set: { enabled in
+                if enabled {
+                    guard provider.isConfigured else {
+                        showProviderToggleToast(message: loc("service_not_configured_prompt", provider.title))
+                        return
+                    }
+                    translationService.enabledProviders.insert(provider)
+                } else {
+                    translationService.enabledProviders.remove(provider)
+                }
+            }
+        )
+    }
+
+    private func showProviderToggleToast(message: String) {
+        providerToggleToastTask?.cancel()
+        withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+            providerToggleToastMessage = message
+        }
+        providerToggleToastTask = Task {
+            try? await Task.sleep(nanoseconds: 2_200_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.2)) {
+                providerToggleToastMessage = nil
+            }
+        }
+    }
+
+    private func removeSelectedVisibleProvider() {
+        guard translationService.visibleProviders.count > 1,
+              translationService.visibleProviders.contains(selectedProviderForEdit),
+              let fallback = TranslationProvider.allCases.first(where: {
+                  $0 != selectedProviderForEdit && translationService.visibleProviders.contains($0)
+              }) else { return }
+
+        let removedProvider = selectedProviderForEdit
+        translationService.visibleProviders.remove(removedProvider)
+        translationService.enabledProviders.remove(removedProvider)
+        selectedProviderForEdit = fallback
+        testSuccess = nil
+        testMessage = ""
+        if translationService.currentProvider == removedProvider {
+            translationService.setProvider(fallback, retranslate: false)
+            selectedProvider = fallback.rawValue
+        }
+    }
+
+    private func speechProviderEnabledBinding(for provider: SpeechProvider) -> Binding<Bool> {
+        Binding(
+            get: { speechManager.currentProvider == provider },
+            set: { enabled in
+                if enabled {
+                    guard provider.isConfigured else {
+                        showProviderToggleToast(message: loc("service_not_configured_prompt", provider.title))
+                        return
+                    }
+                    speechManager.setProvider(provider)
+                } else if speechManager.currentProvider == provider {
+                    let fallback = SpeechProvider.allCases.first(where: {
+                        $0 != provider && speechManager.visibleProviders.contains($0) && $0.isConfigured
+                    })
+                    if let fallback {
+                        speechManager.setProvider(fallback)
+                    }
+                }
+            }
+        )
+    }
+
+    private func removeSelectedVisibleSpeechProvider() {
+        guard speechManager.visibleProviders.count > 1,
+              speechManager.visibleProviders.contains(selectedSpeechProviderForEdit),
+              let fallbackVisible = SpeechProvider.allCases.first(where: {
+                  $0 != selectedSpeechProviderForEdit && speechManager.visibleProviders.contains($0)
+              }) else { return }
+
+        let removedProvider = selectedSpeechProviderForEdit
+        if speechManager.currentProvider == removedProvider {
+            guard let fallbackConfigured = SpeechProvider.allCases.first(where: {
+                $0 != removedProvider && speechManager.visibleProviders.contains($0) && $0.isConfigured
+            }) else {
+                if let unavailable = SpeechProvider.allCases.first(where: {
+                    $0 != removedProvider && speechManager.visibleProviders.contains($0)
+                }) {
+                    showProviderToggleToast(message: loc("service_not_configured_prompt", unavailable.title))
+                }
+                return
+            }
+            speechManager.setProvider(fallbackConfigured)
+        }
+
+        speechManager.visibleProviders.remove(removedProvider)
+        selectedSpeechProviderForEdit = fallbackVisible
+        msTestSuccess = nil
+        msTestMessage = ""
+    }
+
     // MARK: - 翻译连接测试与保存
     private func testCurrentProvider(_ provider: TranslationProvider) {
         isTesting = true
@@ -2256,6 +2468,13 @@ public struct SettingsView: View {
                         self.isTesting = false
                         self.testSuccess = true
                         self.testMessage = loc("test_msg_system")
+                    }
+                case .indexTranslate:
+                    _ = try await IndexTranslateTranslator.testConnection()
+                    await MainActor.run {
+                        self.isTesting = false
+                        self.testSuccess = true
+                        self.testMessage = loc("test_msg_success", provider.title)
                     }
                 case .google:
                     _ = try await GoogleTranslator.testConnection(apiKey: inputGoogleKey)
@@ -2321,8 +2540,16 @@ public struct SettingsView: View {
         switch provider {
         case .system:
             break
+        case .indexTranslate:
+            break
         case .google:
             googleConfig.save(apiKey: inputGoogleKey)
+            if !googleConfig.isConfigured {
+                translationService.enabledProviders.remove(.google)
+                if translationService.currentProvider == .google {
+                    translationService.setProvider(.system)
+                }
+            }
         case .deepl:
             deeplConfig.save(authKey: inputDeepLKey)
         case .microsoft:
@@ -2352,6 +2579,8 @@ public struct SettingsView: View {
         switch provider {
         case .system:
             return
+        case .indexTranslate:
+            urlString = "https://index-translate.bilibili.com/site/home.html"
         case .google:
             urlString = "https://console.cloud.google.com/apis/credentials"
         case .deepl:
@@ -2683,6 +2912,26 @@ public struct VoiceSettingsSheetView: View {
         Task {
             try? await MicrosoftSpeechSynthesizer.fetchVoiceList(apiKey: key, region: region)
         }
+    }
+}
+
+private struct TranslationSettingsProviderDropDelegate: DropDelegate {
+    let targetProvider: TranslationProvider
+    @Binding var draggedProvider: TranslationProvider?
+    let service: TranslationService
+
+    func dropEntered(info: DropInfo) {
+        guard let draggedProvider, draggedProvider != targetProvider else { return }
+        service.moveProvider(draggedProvider, to: targetProvider)
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: .move)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        draggedProvider = nil
+        return true
     }
 }
 
